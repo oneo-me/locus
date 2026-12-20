@@ -1,17 +1,94 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/locus/internal/canvas"
 	"github.com/oneo-me/locus/internal/library"
 )
+
+// canvasAccess restricts a canvas WebView to its own custom-scheme origin,
+// blocking arbitrary top-level navigations and media capture requests.
+type canvasAccess struct{}
+
+func (canvasAccess) Allows(req core.AccessRequest) bool {
+	if req.Permission == core.AccessWebView && req.Method == "" {
+		return strings.HasPrefix(req.Resource, canvas.Scheme+"://")
+	}
+	return false
+}
+
+func (canvasAccess) WebHosts() []string   { return nil }
+func (canvasAccess) WebSchemes() []string { return nil }
+
+// canvasLinkScript intercepts link clicks inside a canvas page and forwards
+// them to the Go host via window.nsgo.postMessage so locus://, relative note,
+// and external URLs open through Locus instead of navigating the WebView.
+const canvasLinkScript = `(function(){
+if (window.__locusLinkHook) return;
+window.__locusLinkHook = true;
+document.addEventListener('click', function(e) {
+  if (e.defaultPrevented || e.button !== 0) return;
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+  if (!a) return;
+  var raw = a.getAttribute('href');
+  if (!raw || raw.startsWith('#')) return;
+  var target = raw;
+  if (!raw.startsWith('locus://')) {
+    try {
+      var u = new URL(raw, location.href);
+      if (u.href === location.href) return;
+      if (u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'mailto:') {
+        target = u.href;
+      }
+    } catch (_) {}
+  }
+  e.preventDefault();
+  if (window.nsgo && window.nsgo.postMessage) {
+    window.nsgo.postMessage(JSON.stringify({type: 'locus:link', url: target}));
+  }
+}, true);
+})();`
+
+func (a *application) serveCanvasRequest(req *core.WebSchemeRequest) *core.WebSchemeResponse {
+	if req == nil {
+		return &core.WebSchemeResponse{Status: http.StatusBadRequest}
+	}
+	method := req.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	httpReq, err := http.NewRequest(method, req.URL, nil)
+	if err != nil {
+		return &core.WebSchemeResponse{Status: http.StatusBadRequest}
+	}
+	for k, v := range req.Headers {
+		httpReq.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, httpReq)
+	res := rec.Result()
+	headers := make(map[string]string, len(res.Header))
+	for k, vals := range res.Header {
+		if len(vals) > 0 {
+			headers[k] = strings.Join(vals, ", ")
+		}
+	}
+	return &core.WebSchemeResponse{
+		Status:  rec.Code,
+		Headers: headers,
+		Body:    rec.Body.Bytes(),
+	}
+}
 
 func (a *application) syncCanvas() {
 	note := library.Find(a.model.Notes, a.model.Selected)
@@ -27,20 +104,19 @@ func (a *application) syncCanvas() {
 	ticket := a.canvasGeneration
 	a.canvasError = ""
 	a.canvasLoading = false
-	if a.web != nil {
-		a.web.Destroy()
-		a.web = nil
-	}
+	a.setCanvasURL("")
 	a.router.Close(a.session)
 	a.session = nil
 	if key == "" {
+		a.invalidate()
 		return
 	}
 	root, p, title := a.model.Root, note.Path, note.Title
 	a.canvasLoading = true
+	a.invalidate()
 	go func() {
 		session, err := a.router.Open(root, p, title)
-		a.shell.Window().Update(func() {
+		a.post(func() {
 			if a.closing || ticket != a.canvasGeneration {
 				a.router.Close(session)
 				return
@@ -49,50 +125,101 @@ func (a *application) syncCanvas() {
 			if err != nil {
 				a.canvasError = err.Error()
 				a.errorNotice(err.Error())
+				a.invalidate()
 				return
 			}
 			a.session = session
-			browser, err := a.shell.Window().NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{DevTools: mygo.DevToolsDisabled}})
-			if err != nil {
-				a.canvasError = err.Error()
-				a.errorNotice(err.Error())
-				a.router.Close(session)
-				a.session = nil
-				return
-			}
-			a.web = browser
-			browser.Page().SetPermissionHandler(func(mygo.PermissionRequest) bool { return false })
-			browser.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
-				a.post(func() { a.openLink(req.URL) })
-				return nil
-			})
-			browser.Page().OnWillNavigate(func(e *mygo.NavigateEvent) {
-				if e.URL == session.URL() {
-					return
-				}
-				e.PreventDefault()
-				if strings.HasPrefix(e.URL, "locus://") || e.UserInitiated {
-					a.post(func() { a.openLink(e.URL) })
-				}
-			})
-			browser.Page().OnDidFailLoad(func(err *mygo.LoadError) {
-				a.post(func() {
-					if a.web == browser {
-						a.canvasError = err.Error()
-						a.errorNotice(err.Error())
-					}
-				})
-			})
-			browser.Page().OnDOMReady(func() { a.post(a.syncCanvasTheme) })
-			browser.Page().LoadURL(session.URL())
+			a.setCanvasURL(session.URL())
+			a.invalidate()
 		})
 	}()
 }
+
+func (a *application) canvasView(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.Show{
+		When: func() bool {
+			return a.getCanvasURL() != ""
+		},
+		Then: func(cx *core.Scope) core.Node {
+			return core.Func(func(cx *core.Scope) core.Node {
+				cx.ProvideAccess(canvasAccess{})
+				return core.WebView{
+					TestID:                          "canvas-webview",
+					Ref:                             a.webRef,
+					SourceFunc:                      func() core.WebSource { return core.WebSrc(a.getCanvasURL()) },
+					InjectedJavaScriptBeforeContent: canvasLinkScript,
+					Style:                           ui.FillRest,
+					OnOpenWindow: func(req core.WebWindowRequest) {
+						if req.URL != "" {
+							a.openLink(req.URL)
+						}
+					},
+					OnMessage: func(data string) {
+						var msg struct {
+							Type string `json:"type"`
+							URL  string `json:"url"`
+						}
+						if json.Unmarshal([]byte(data), &msg) == nil && msg.Type == "locus:link" && msg.URL != "" {
+							a.openLink(msg.URL)
+						}
+					},
+					OnLoad: func(core.WebNavigation) {
+						a.syncCanvasTheme()
+					},
+					OnError: func(err error) {
+						if err == nil {
+							return
+						}
+						if we, ok := err.(*core.WebError); ok && we.URL != "" && we.URL != a.getCanvasURL() {
+							if strings.HasPrefix(we.URL, "locus://") {
+								a.openLink(we.URL)
+							}
+							return
+						}
+						a.canvasError = err.Error()
+						a.errorNotice(err.Error())
+						a.invalidate()
+					},
+				}
+			})
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.Dynamic(func(cx *core.Scope) core.Node {
+				a.track()
+				if a.canvasError != "" {
+					return core.View{
+						Style: core.Style{Padding: core.All(16)},
+						Children: []core.Node{
+							core.Text{
+								Content:   a.canvasError,
+								Style:     ui.TypeBody,
+								StyleFunc: ui.Colored(colors.Danger),
+							},
+						},
+					}
+				}
+				return core.View{
+					Style: core.Style{Padding: core.All(16)},
+					Children: []core.Node{
+						core.Text{
+							Content:   a.msg().Loading(),
+							Style:     ui.TypeBody,
+							StyleFunc: ui.Colored(colors.Muted),
+						},
+					},
+				}
+			})
+		},
+	}
+}
+
 func (a *application) exportCanvas() {
 	if a.session == nil || a.exporting {
 		return
 	}
 	a.exporting = true
+	a.invalidate()
 	session := a.session
 	directory := a.cfg.Export
 	if directory == "" {
@@ -120,24 +247,23 @@ func (a *application) exportCanvas() {
 			if err != nil {
 				a.errorNotice(err.Error())
 			} else {
-				a.successNotice(a.text("Exported") + ": " + target)
+				a.successNotice(a.msg().Exported() + ": " + target)
 			}
+			a.invalidate()
 		})
 	}()
 }
+
 func (a *application) syncCanvasTheme() {
-	if a.web == nil {
+	if a.webRef == nil || a.getCanvasURL() == "" {
 		return
 	}
-	browser := a.web
 	mode := a.cfg.Theme
 	value, _ := json.Marshal(mode)
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		browser.Page().EvalContext(ctx, `document.documentElement.classList.toggle('dark', `+string(value)+` === 'dark' || (`+string(value)+` === 'system' && matchMedia('(prefers-color-scheme:dark)').matches)); document.documentElement.style.colorScheme = `+string(value)+` === 'system' ? 'light dark' : `+string(value))
-	}()
+	script := `(function(){document.documentElement.classList.toggle('dark', ` + string(value) + ` === 'dark' || (` + string(value) + ` === 'system' && matchMedia('(prefers-color-scheme:dark)').matches)); document.documentElement.style.colorScheme = ` + string(value) + ` === 'system' ? 'light dark' : ` + string(value) + `; return true;})()`
+	a.webRef.Evaluate(script, nil)
 }
+
 func (a *application) openLink(target string) {
 	if strings.HasPrefix(target, "locus://") {
 		p, err := library.ParseAddress(target)
@@ -147,7 +273,7 @@ func (a *application) openLink(target string) {
 			a.navigate(p)
 			a.selectNote(p)
 		}
-		a.shell.Window().Invalidate()
+		a.invalidate()
 		return
 	}
 	parsed, err := url.Parse(target)
@@ -170,17 +296,23 @@ func (a *application) openLink(target string) {
 				full := filepath.Join(lib.Path, filepath.FromSlash(p))
 				lib.Close()
 				if err == nil {
-					mygo.Shell.ShowItemInFolder(full)
+					a.post(func() {
+						if a.cx != nil && !a.cx.Disposed() {
+							desktop.RevealFile(a.cx, full, nil)
+						}
+					})
 				}
 			}()
 			return
 		}
 	}
 	if err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https" || parsed.Scheme == "mailto") {
-		go func() {
-			if err := mygo.Shell.OpenExternal(target); err != nil {
-				a.post(func() { a.errorNotice(err.Error()) })
-			}
-		}()
+		if a.cx != nil && !a.cx.Disposed() {
+			a.cx.OpenURL(target, func(opened bool) {
+				if !opened {
+					a.errorNotice("Failed to open URL: " + target)
+				}
+			})
+		}
 	}
 }

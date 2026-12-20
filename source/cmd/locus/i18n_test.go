@@ -1,15 +1,21 @@
 package main
 
 import (
-	"os"
+	"embed"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/oneo-me/locus/cmd/locus/locales"
+	"github.com/oneo-me/locus/internal/preferences"
 	"go.yaml.in/yaml/v3"
 )
+
+//go:embed locales/*.yaml
+var testLocaleFiles embed.FS
 
 func TestTranslateFollowsPreferenceAndLocale(t *testing.T) {
 	cases := []struct {
@@ -27,6 +33,7 @@ func TestTranslateFollowsPreferenceAndLocale(t *testing.T) {
 		{"japanese", "zh-CN", "設定"},
 		{"ko", "en-US", "설정"},
 		{"korean", "en-US", "설정"},
+		{"auto", "zh-CN", "设置"},
 		{"system", "zh-Hans-CN", "设置"},
 		{"system", "zh-CN", "设置"},
 		{"system", "zh-SG", "设置"},
@@ -52,46 +59,81 @@ func TestTranslateFollowsPreferenceAndLocale(t *testing.T) {
 		{"fr", "zh-TW", "設定"},
 	}
 	for _, tc := range cases {
-		if got := translate(tc.preference, tc.locale, "Settings"); got != tc.want {
-			t.Errorf("translate(%q, %q) = %q, want %q", tc.preference, tc.locale, got, tc.want)
+		if got := messagesFor(tc.preference, tc.locale).Settings(); got != tc.want {
+			t.Errorf("messagesFor(%q, %q).Settings() = %q, want %q", tc.preference, tc.locale, got, tc.want)
 		}
 	}
-	if got := translate("ja", "ja-JP", "Not a product string"); got != "Not a product string" {
-		t.Fatalf("missing entries should stay English, got %q", got)
+
+	zh := locales.In("zh-Hans")
+	if zh.Settings() != "设置" ||
+		zh.System() != "跟随系统" ||
+		zh.ApplyConnection() != "应用连接设置" ||
+		zh.ModifiedFiles() != "已修改的文件" ||
+		zh.VisualStudioCode() != "VS Code" ||
+		zh.Agents() != "Agent" {
+		t.Fatalf("unexpected zh-Hans messages: settings=%q system=%q agents=%q", zh.Settings(), zh.System(), zh.Agents())
 	}
-	preserved := map[string]string{
-		"Settings":           "设置",
-		"system":             "跟随系统",
-		"none":               "无（仅 Shell）",
-		"Apply connection":   "应用连接设置",
-		"Modified files":     "已修改的文件",
-		"visual-studio-code": "VS Code",
-		"Agents":             "Agent",
+}
+
+func TestReactiveLocaleSwitching(t *testing.T) {
+	a := &application{cfg: preferences.Default()}
+	a.cfg.Language = "auto"
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.start(cx, "")
+		return a.root(cx)
+	}, nsgotest.Size(800, 600), nsgotest.Locale("ja-JP"))
+
+	if a.cfg.Language != "system" {
+		t.Fatalf("expected auto preference to normalize to system, got %q", a.cfg.Language)
 	}
-	for key, want := range preserved {
-		if got := translate("zh-Hans", "", key); got != want {
-			t.Errorf("simplified %q = %q, want %q", key, got, want)
-		}
+	if !hasText(app, "ライブラリを開く") {
+		t.Fatalf("expected Japanese system locale text, got %v", app.Texts())
+	}
+
+	app.Post(func() {
+		a.cfg.Language = "ko"
+		a.saveConfig()
+		a.invalidate()
+	})
+	app.Settle()
+	if !hasText(app, "라이브러리 열기") {
+		t.Fatalf("expected Korean text after switching language, got %v", app.Texts())
+	}
+
+	app.Post(func() {
+		a.cfg.Language = "zh-Hant"
+		a.saveConfig()
+		a.invalidate()
+	})
+	app.Settle()
+	if !hasText(app, "打開文件庫") {
+		t.Fatalf("expected Traditional Chinese text after switching language, got %v", app.Texts())
 	}
 }
 
 func TestLanguageCatalogs(t *testing.T) {
-	type message struct {
-		Other string `yaml:"other"`
+	catalogCodes := locales.Catalog.Languages()
+	wantCodes := []string{"en", "ja", "ko", "zh-Hans", "zh-Hant"}
+	sorted := slices.Clone(catalogCodes)
+	slices.Sort(sorted)
+	if !slices.Equal(sorted, wantCodes) {
+		t.Fatalf("catalog languages = %v, want %v", sorted, wantCodes)
 	}
-	catalogs := map[string]map[string]message{}
+
+	catalogs := map[string]map[string]string{}
 	for _, code := range catalogCodes {
-		data, err := localeFiles.ReadFile("locales/" + code + ".yaml")
+		data, err := testLocaleFiles.ReadFile("locales/" + code + ".yaml")
 		if err != nil {
 			t.Fatal(err)
 		}
-		var entries map[string]message
+		var entries map[string]string
 		if err := yaml.Unmarshal(data, &entries); err != nil {
 			t.Fatal(err)
 		}
 		catalogs[code] = entries
 	}
-	formats := regexp.MustCompile(`%(?:\[[0-9]+\])?[-+ #0]*[0-9]*(?:\.[0-9]+)?[a-zA-Z%]`)
+	formats := regexp.MustCompile(`\{[^}]+\}`)
 	english := catalogs["en"]
 	for _, code := range catalogCodes {
 		if code == "en" {
@@ -102,11 +144,11 @@ func TestLanguageCatalogs(t *testing.T) {
 		}
 		for id, en := range english {
 			got, ok := catalogs[code][id]
-			if !ok || got.Other == "" || en.Other == "" {
+			if !ok || got == "" || en == "" {
 				t.Errorf("%s missing %s", code, id)
 				continue
 			}
-			a, b := formats.FindAllString(en.Other, -1), formats.FindAllString(got.Other, -1)
+			a, b := formats.FindAllString(en, -1), formats.FindAllString(got, -1)
 			slices.Sort(a)
 			slices.Sort(b)
 			if !slices.Equal(a, b) {
@@ -116,56 +158,13 @@ func TestLanguageCatalogs(t *testing.T) {
 	}
 	simplifiedOnly := "设简库记笔载复导显标传败现读终默认随浅观题语辑录侧应装编写启态无仅视刷进链须请没见选开关闭写国门"
 	for id, message := range catalogs["zh-Hant"] {
-		if strings.Contains(message.Other, "简体中文") {
+		if strings.Contains(message, "简体中文") {
 			continue
 		}
-		for _, r := range message.Other {
+		for _, r := range message {
 			if strings.ContainsRune(simplifiedOnly, r) {
-				t.Errorf("traditional %s = %q contains simplified %q", id, message.Other, string(r))
+				t.Errorf("traditional %s = %q contains simplified %q", id, message, string(r))
 			}
-		}
-	}
-}
-
-func TestInterfaceStringsAreTranslated(t *testing.T) {
-	literal := regexp.MustCompile(`a\.text\("((?:\\.|[^"\\])*)"\)`)
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := 0
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		body, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, match := range literal.FindAllStringSubmatch(string(body), -1) {
-			key, err := strconv.Unquote(`"` + match[1] + `"`)
-			if err != nil {
-				t.Fatal(err)
-			}
-			found++
-			if _, ok := sourceMessageIDs[key]; !ok {
-				t.Errorf("%s: uncatalogued %q", name, key)
-			}
-		}
-	}
-	if found == 0 {
-		t.Fatal("found no interface strings")
-	}
-	for _, key := range []string{
-		"Agent", "Editor", "Status",
-		"Install authoring skill", "Install authoring skill globally",
-		"system", "light", "dark", "default", "none", "visual-studio-code",
-		"Include at least one image in the gallery.",
-		"Include only local images with alt text in the gallery.",
-	} {
-		if _, ok := sourceMessageIDs[key]; !ok {
-			t.Errorf("uncatalogued %q", key)
 		}
 	}
 }

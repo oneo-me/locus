@@ -1,55 +1,41 @@
 # Settings and persistence
 
-The application owns runtime preferences and composes Onevra Settings. `internal/preferences` owns storage and the ordered writer. Generic Onevra components do not know Locus fields or paths.
+`cmd/locus` composes NSGo's `ui.SettingsDialog` and `ui.Settings` while `internal/preferences` owns YAML persistence and the ordered background writer. Domain packages do not read configuration files directly; the application maps settings onto library, canvas, Agent, MCP, and updater operations.
 
 ## Runtime preferences
 
-Settings is a modal dialog in the same window, over the workspace and the library picker. It covers the library, editor, export directory, appearance, language, About and updates, skill installation, and MCP. The library button is labeled “Select library” and opens the native directory picker.
+Settings opens as a modal dialog over either the workspace or the library picker, retaining any mounted canvas underneath. It groups preferences into General (library, editor, export directory), Appearance (theme, language), About (version and updates), Agents (built-in OpenAI-compatible Agent settings and skill installation), and MCP (discovery toggle, port, apply, and status).
 
-Closing with the header button, Escape, or the backdrop returns to the page underneath, including a retained canvas. Shell and Agent choices live in the Agents category and are persisted. Agent offers None for a shell-only session. A change applies the next time the terminal opens and replaces the previous session. Settings does not launch a terminal or an Agent. The legacy terminal preference stays readable and unused.
+Theme stores `system`, `light`, or `dark`, synchronized with the sidebar theme menu through NSGo's theme source. Switching themes updates live canvases in place without reloading them.
 
-The app maps settings changes onto library, browser, and service operations. Those services do not read configuration files themselves. Appearance uses MyGo's theme source and Onevra's semantic theme. The sidebar theme menu stores the same system, light, and dark values. Its icon reflects the selected mode.
-
-The trailing MCP button opens the MCP category. It uses the accent color while the service is running and the danger color after an error. Canvas appearance updates through the retained Page API without rerunning main.
-
-The interface is English, Simplified Chinese, Traditional Chinese, Japanese, or Korean. Stored values are `system`, `en`, `zh-Hans`, `zh-Hant`, `ja`, and `ko`. Files that still say `english` or `chinese` load as English and Simplified Chinese. Startup normalizes a recognized value in memory and writes it on the next user save. System language comes from MyGo's application locale. Traditional Chinese stays distinct from Simplified Chinese.
-
-Product-owned labels are translated. User content is not. Native OS labels and errors may stay platform-provided. Component-owned accessibility strings still need review.
+Language stores `system`, `en`, `zh-Hans`, `zh-Hant`, `ja`, or `ko`, keeping legacy names readable on load. UI translations live in `source/cmd/locus/locales/*.yaml` and compile into typed Go bindings with `go tool nsgo i18n ./cmd/locus/locales`. Changing the preference updates the NSGo scope locale reactively so both Locus and NSGo built-in components switch languages immediately; user note content is never translated.
 
 ### About and updates
 
-About ends the Application section. It shows the running version, or “Development build”, with a link to the GitHub release history, then the update flow and its two preferences. The app drives `mygo.Updater` itself; it does not use MyGo's updater plugin or a separate update window.
+About displays the running version (or development build), links to GitHub Releases, and drives NSGo's `updater` API directly rather than opening a separate update window. Triggering Check for Updates from the menu or command palette opens About and starts a check.
 
-Check for Updates… on the application menu and in the command palette opens Settings on About and starts a check. The software update row moves through checking, up to date, new version with its Markdown release notes, download progress, and Restart to update. A failed check or download is reported there; a failed download leaves the running app unchanged and can be retried. Development builds and installs the app cannot write, such as the `.deb` in `/opt`, say that the build does not update itself and offer no check.
-
-“Check for updates automatically” (`update_checks`, on by default) checks 10 seconds after launch when the last successful check is a day old, and asks again every hour while the app runs. A background check that finds a new version prompts once per version per run: a toast that stays until closed, whose Details action opens About, and an accent-colored Settings button while the update is not installed. With “Download and install updates automatically” (`update_downloads`, off by default), a background find downloads and installs instead, then a toast offers Restart; otherwise the new version runs at the next launch. Manual checks never install without the user's choice.
+Automatic checks (`update_checks`, enabled by default) poll periodically after launch and notify at most once per version per run via a toast and an accented Settings button. Optional automatic downloads (`update_downloads`, disabled by default) download and stage updates in the background and prompt to restart; manual checks never install automatically. Development builds and non-writable installs (such as a `.deb` under `/opt`) disable self-updates.
 
 ## Configuration ownership and safety
 
-Preferences live in `~/.locus/settings.yaml`. On startup, when `~/.locus` does not exist, the former `~/.oneo/locus` directory is moved there once; an existing `~/.locus` is never merged or overwritten, and a failed move is logged and leaves defaults. Recognized fields load without rewriting the file on startup. Unknown fields are preserved on save. A missing file produces defaults.
+Preferences live in `~/.locus/settings.yaml`. On startup, if `~/.locus` does not exist, a legacy `~/.oneo/locus` directory moves there once without ever merging into or overwriting an existing `~/.locus`. Missing files yield defaults; legacy TOML or JSON files are ignored.
 
-The preferences package uses only `settings.yaml` and `state.yaml`.
+Unrecognized YAML keys are preserved across saves, and multi-document YAML files are rejected. A load or parse failure leaves the file untouched, disables the writer, and reports a toast so runtime tweaks are not misrepresented as saved.
 
-Legacy TOML and JSON files are not read, migrated, or deleted. Reapply preferences in Settings, or convert the old file to YAML by hand. Renaming a TOML file is not enough.
+Before writing, the store compares current file bytes against its last loaded or saved snapshot, merges recognized fields over preserved keys, refuses non-regular targets, and atomically replaces the file via a temporary file in the same directory. External modifications block overwrites and ask for a restart; this is optimistic coordination rather than a cross-process lock.
 
-A parse or read failure keeps the file, disables its writer, and reports a toast. Runtime changes are not described as saved. Saving compares the current bytes with the last loaded or saved snapshot, merges recognized fields into the preserved ones, writes a temporary file in the same directory, and renames it into place. Non-regular targets are refused.
-
-An external modification blocks the overwrite and asks for a restart. This is optimistic coordination, not a cross-process compare-and-swap. A change during the final check cannot be reconciled transactionally.
-
-One writer goroutine serializes snapshots. Pending work keeps only the newest values. The active write finishes before later values are written. Shutdown closes and drains the writer. Error callbacks return to the UI thread and show a toast, so a flush does not wait on that thread.
+One background writer goroutine serializes configuration snapshots, coalescing pending writes to the latest values and draining cleanly on shutdown. Write errors post back to the UI thread as toasts.
 
 ## Presentation state
 
-`state.yaml` stores the current library and selection, per-library tree expansion, sidebar width and collapse, the relation graph's attachment visibility, and the time of the last successful update check. It is separate from preferences and from note content. Expansion is keyed by the canonical library root and library-relative node paths. Switching libraries keeps each tree in memory. Close and quit persist every visited tree.
+`~/.locus/state.yaml` stores presentation state separately from preferences and notes: active library and selected note, per-library tree expansion keyed by canonical root, sidebar width and collapse state, relation-graph attachment visibility, and last successful update check time.
 
-Restoration waits for a successful scan, ignores removed branches, and keeps expanded descendants under collapsed parents. Restoring a selection does not reopen saved collapsed ancestors. Explicit navigation still reveals its destination. Older state files without tree expansion keep the selection-reveal behavior. Selection is restored only when its library matches and the note is still visible.
+State saves on window close and quit rather than continuously. Tree restoration waits for a successful scan, prunes missing paths, and preserves collapsed ancestors instead of auto-expanding them for restored selections. Explicit navigation still reveals its destination.
 
-A damaged state file is not overwritten during that run. The app saves presentation state on window close and quit, not continuously, and does not restore full window bounds. Sibling ordering is not implemented.
-
-The single-instance lock stops ordinary duplicate launches from writing product state together. External tools can still edit configuration, and those conflicts stay visible. Logs report a failed state save at shutdown. Preference and state failures during a run surface as error toasts.
+A damaged state file disables state writes for that run without overwriting the file. Single-instance startup prevents routine concurrent Locus processes from clobbering state; full window bounds and sibling ordering are not persisted.
 
 ## Verification
 
-Tests cover YAML defaults and round trips, unknown fields, external changes, malformed files, symlink targets, and writer ordering. Tree tests cover expansion round trips, library isolation, refresh pruning, keyboard expansion, and selection under collapsed ancestors. Workspace tests cover stale reads and removed selections. Native tests cover settings retention and tree expansion across window recreation and library switches. Update tests use a fake release source to cover About without updates, manual checks that open About, install progress and the pending relaunch, background prompts once per version, automatic downloads, and check failures.
+Headless tests cover YAML defaults, unknown-field preservation, external-edit conflicts, malformed files, symlink refusal, ordered writer flushing, locale resolution, tree expansion round trips, and updater flows against fake release sources. Native `nsgotest` checks cover Settings retention over live canvases and tree expansion across switches.
 
-Theme and language switching, native menus, keyboard paths, long error labels, permissions, slow-disk shutdown, and restoration after a real relaunch need target-platform acceptance. So do a real update check, download, installation, and relaunch from a published release; no test downloads or installs an update. Compilation and headless tests do not replace that.
+Live theme/language visuals, native menus, slow-disk shutdown, real relaunch restoration, and live signed updates require manual acceptance on target platforms.

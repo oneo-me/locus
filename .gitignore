@@ -1,5 +1,7 @@
 /dist/
-.mygo/
+.nsgo/
 .DS_Store
+._*
+Thumbs.db
+desktop.ini
 node_modules/
-mygo-update.key

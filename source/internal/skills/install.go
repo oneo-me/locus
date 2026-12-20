@@ -11,7 +11,16 @@ import (
 // Install writes a new skill directory only. Existing files, directories and
 // symlinks are never replaced. The user explicitly chooses library or home root.
 func Install(root, resources string) error {
-	bundled := os.DirFS(filepath.Join(resources, "skills", "locus"))
+	return InstallFS(root, os.DirFS(filepath.Join(resources, "skills", "locus")))
+}
+
+// InstallFS writes a new skill directory from a bundled filesystem rooted at
+// the locus skill directory. Existing files, directories and symlinks are never
+// replaced.
+func InstallFS(root string, bundled fs.FS) error {
+	if bundled == nil {
+		return errors.New("skill resource filesystem is nil")
+	}
 	if _, err := fs.ReadFile(bundled, "SKILL.md"); err != nil {
 		return err
 	}

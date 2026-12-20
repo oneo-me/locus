@@ -1,12 +1,15 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"math"
-	"os"
 	"reflect"
 	"testing"
 )
+
+//go:embed testdata/atmosphere_reference.json
+var atmosphereReferenceJSON []byte
 
 type atmosphereReference struct {
 	Title       string
@@ -19,12 +22,8 @@ type atmosphereReference struct {
 
 func atmosphereReferences(t *testing.T) []atmosphereReference {
 	t.Helper()
-	data, err := os.ReadFile("testdata/atmosphere_reference.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var fixtures []atmosphereReference
-	if err := json.Unmarshal(data, &fixtures); err != nil {
+	if err := json.Unmarshal(atmosphereReferenceJSON, &fixtures); err != nil {
 		t.Fatal(err)
 	}
 	return fixtures

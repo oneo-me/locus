@@ -8,23 +8,44 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"go.yaml.in/yaml/v3"
 )
 
+const DefaultAgentBaseURL = "https://api.openai.com/v1"
+
+// AgentConfig configures the built-in OpenAI-compatible Agent.
+type AgentConfig struct {
+	BaseURL string `yaml:"agent_base_url,omitempty"`
+	APIKey  string `yaml:"agent_api_key,omitempty"`
+	Model   string `yaml:"agent_model,omitempty"`
+}
+
+// Configured reports whether enough configuration is present to call a model.
+func (c AgentConfig) Configured() bool {
+	return strings.TrimSpace(c.APIKey) != "" && strings.TrimSpace(c.Model) != ""
+}
+
+// ResolvedBaseURL returns the configured API URL, defaulting to OpenAI's endpoint.
+func (c AgentConfig) ResolvedBaseURL() string {
+	if u := strings.TrimSpace(c.BaseURL); u != "" {
+		return u
+	}
+	return DefaultAgentBaseURL
+}
+
 type Config struct {
-	Library  string `yaml:"library_path,omitempty"`
-	Theme    string `yaml:"theme"`
-	Language string `yaml:"language"`
-	Editor   string `yaml:"editor"`
-	Terminal string `yaml:"terminal"`
-	Agent    string `yaml:"agent"`
-	Shell    string `yaml:"agent_shell"`
-	Export   string `yaml:"export_directory,omitempty"`
-	MCP      bool   `yaml:"mcp_enabled"`
-	Port     int    `yaml:"mcp_port"`
+	Library  string      `yaml:"library_path,omitempty"`
+	Theme    string      `yaml:"theme"`
+	Language string      `yaml:"language"`
+	Editor   string      `yaml:"editor"`
+	Agent    AgentConfig `yaml:",inline"`
+	Export   string      `yaml:"export_directory,omitempty"`
+	MCP      bool        `yaml:"mcp_enabled"`
+	Port     int         `yaml:"mcp_port"`
 	// UpdateChecks checks for a newer release in the background;
 	// UpdateDownloads also installs it without asking.
 	UpdateChecks    bool `yaml:"update_checks"`
@@ -51,7 +72,7 @@ func decodeDocument(b []byte, value any) error {
 }
 
 func Default() Config {
-	return Config{Theme: "system", Language: "system", Editor: "system", Terminal: "system", Agent: "codex", Shell: "default", Port: 2301, UpdateChecks: true}
+	return Config{Theme: "system", Language: "system", Editor: "system", Port: 2301, UpdateChecks: true}
 }
 
 type Store struct {
@@ -110,7 +131,7 @@ func (s *Store) Save(cfg Config) error {
 		fields[k] = v
 	}
 	// Empty optional values and removed legacy keys delete their fields, not unrelated ones.
-	for _, key := range []string{"library_path", "export_directory", "mcp_local_network"} {
+	for _, key := range []string{"library_path", "export_directory", "agent_base_url", "agent_api_key", "agent_model", "mcp_local_network"} {
 		delete(fields, key)
 	}
 	for key, value := range updated {

@@ -4,12 +4,12 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/library"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/components/graph"
-	"github.com/oneo-me/onevra/source/icons/lucide"
-	"github.com/oneo-me/onevra/source/theme"
+	locusui "github.com/oneo-me/locus/internal/ui"
 )
 
 // graphHierarchyOpacity keeps structural parent-child edges behind explicit
@@ -32,8 +32,8 @@ const graphBackdropOpacity = 0.82
 // distinct kind, independent of the note groups around them. Graph groups skip
 // the matching hue band so no note group can be mistaken for a file.
 var (
-	graphAttachmentFill  = ui.Hex("#f0c23c")
-	graphAttachmentLabel = ui.Hex("#f7e7a9")
+	graphAttachmentFill  = core.RGB(0xf0c23c)
+	graphAttachmentLabel = core.RGB(0xf7e7a9)
 )
 
 const (
@@ -44,15 +44,15 @@ const (
 // graphDarkPalette returns the graph's fixed dark palette. The graph ignores
 // the workspace appearance and always uses the dark palette; the background
 // stays transparent so the dialog's dimmed backdrop shows through.
-func graphDarkPalette() *graph.Palette {
-	palette := graph.DefaultPalette(true)
+func graphDarkPalette() *locusui.GraphPalette {
+	palette := locusui.DefaultGraphPalette(true)
 	return &palette
 }
 
 // graphGroupColor assigns the fixed dark graph's group colors. It reserves the
 // attachment yellow band and keeps fills as saturated mid-tones, so note
 // groups stay distinct over the dimmed workspace instead of washing out.
-func graphGroupColor(group string, index, count int, _ bool) (ui.Color, ui.Color) {
+func graphGroupColor(group string, index, count int, _ bool) (core.Color, core.Color) {
 	hue := graphGroupHue(index, count)
 	return graphHSL(hue, 66, 58), graphHSL(hue, 36, 85)
 }
@@ -68,10 +68,8 @@ func graphGroupHue(index, count int) float64 {
 	return math.Mod(graphAttachmentHueEnd+t, 360)
 }
 
-// graphHSL converts an HSL color to sRGB. The graph package keeps its own
-// conversion private, but the graph needs a hue range that skips attachment
-// yellow.
-func graphHSL(hue, saturation, lightness float64) ui.Color {
+// graphHSL converts an HSL color to sRGB.
+func graphHSL(hue, saturation, lightness float64) core.Color {
 	h := math.Mod(math.Mod(hue, 360)+360, 360) / 60
 	s := max(0, min(saturation/100, 1))
 	l := max(0, min(lightness/100, 1))
@@ -93,8 +91,8 @@ func graphHSL(hue, saturation, lightness float64) ui.Color {
 		r, b = chroma, second
 	}
 	m := l - chroma/2
-	channel := func(v float64) uint8 { return uint8(math.Round((v + m) * 255)) }
-	return ui.RGB(channel(r), channel(g), channel(b))
+	channel := func(v float64) uint32 { return uint32(uint8(math.Round((v + m) * 255))) }
+	return core.RGB(channel(r)<<16 | channel(g)<<8 | channel(b))
 }
 
 // toggleGraph shows the relation graph as a full-window dialog over the
@@ -108,8 +106,11 @@ func (a *application) toggleGraph() {
 		return
 	}
 	a.graphOpen = true
-	a.graphState = graph.State{}
+	if a.graphState != nil {
+		a.graphState.ResetCamera()
+	}
 	a.loadGraphRelations()
+	a.invalidate()
 }
 
 func (a *application) closeGraph() {
@@ -117,43 +118,7 @@ func (a *application) closeGraph() {
 		return
 	}
 	a.graphOpen = false
-}
-
-// syncPage selects Shell's replacement page: the library picker without a
-// library, and the default workspace otherwise. The relation graph is a
-// dialog over the workspace, not a page.
-func (a *application) syncPage() {
-	if a.shell == nil {
-		return
-	}
-	if a.model.Root == "" {
-		a.shell.SetPage(a.libraryPicker)
-		return
-	}
-	a.shell.SetPage(nil)
-}
-
-// graphIconButton matches the sidebar icon buttons while using a smaller glyph:
-// Onevra fixes the icon size, and the network glyph fills its viewbox more than
-// the settings and theme glyphs do.
-func graphIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
-	t := c.Theme()
-	size := max(32, t.Rem(2))
-	b := ui.ButtonBase(c).Size(size, size).Radius(t.Radius).TextColor(t.TextMuted).Label(label)
-	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		if b.IsDisabled() {
-			return
-		}
-		if b.Pressed() {
-			p.Fill(r, t.Text.Alpha(0.14), t.Radius)
-		} else if b.Hovered() {
-			p.Fill(r, t.Text.Alpha(0.08), t.Radius)
-		}
-	}).Children(func() {
-		components.Icon(c, icon).Size(16, 16)
-	})
-	components.Tooltip(c, b, label)
-	return b
+	a.invalidate()
 }
 
 // invalidateGraphRelations forces the next load to recompute links and drops
@@ -191,7 +156,7 @@ func (a *application) loadGraphRelations() {
 				a.graphLinks = relations
 				a.graphAttachments = attachments
 				a.graphDirty = true
-				a.shell.Window().Invalidate()
+				a.invalidate()
 			}
 		})
 	}()
@@ -205,67 +170,118 @@ func (a *application) openGraphNote(p string) {
 	a.graphOpen = false
 	a.navigate(p)
 	a.selectNote(p)
+	a.invalidate()
 }
 
 // graphDialog shows the relation graph full-window over a dimmed backdrop,
-// exactly like the image preview. It covers Shell's floating header, so its
-// display options and close control float in the window's top trailing corner.
-func (a *application) graphDialog(c *ui.Context) {
-	if !a.graphOpen {
-		return
+// with floating options and close controls in the top trailing corner.
+func (a *application) graphDialog(cx *core.Scope) core.Node {
+	if a.graphState == nil {
+		a.graphState = locusui.NewGraphState(cx)
 	}
-	if a.model.Root == "" {
-		a.graphOpen = false
-		return
+	open := func() bool {
+		a.track()
+		return a.graphOpen && a.model.Root != ""
 	}
-	ui.DialogBase(c, &a.graphOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, graphBackdropOpacity))
-		panel.Fill().Children(func() {
-			graph.View(c, &a.graphState, a.graphData(), graph.Options{
-				Label:      a.text("Relation graph"),
-				Open:       a.openGraphNote,
+	optionsFace := core.View{
+		Style: core.Style{
+			Width:          core.Pt(36),
+			Height:         core.Pt(36),
+			CornerRadius:   18,
+			Background:     core.RGBA(0x000000, 0.55),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Hover:          &core.Style{Background: core.RGBA(0x000000, 0.7)},
+			Active:         &core.Style{Background: core.RGBA(0x000000, 0.8)},
+		},
+		Children: []core.Node{
+			ui.Icon(lucide.SlidersHorizontal, 18, ui.Fixed(core.RGB(0xFFFFFF))),
+		},
+	}
+	return base.Dialog{
+		Open: open,
+		OnOpenChange: func(next bool, _ base.Reason) {
+			a.graphOpen = next
+			a.invalidate()
+		},
+		Animation:     core.ModalNone,
+		LabelFunc:     func() string { a.track(); return a.msg().RelationGraph() },
+		TestID:        "graph-dialog",
+		BackdropStyle: core.Style{Background: core.RGBA(0x000000, graphBackdropOpacity)},
+		PopupStyle: core.Style{
+			Width:  core.Pct(100),
+			Height: core.Pct(100),
+		},
+		After: []core.Node{
+			core.View{
+				Style: core.Style{
+					Position:   core.Absolute,
+					Top:        core.Pt(16),
+					Right:      core.Pt(16),
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        8,
+					ZIndex:     2,
+				},
+				Children: []core.Node{
+					ui.Menu{
+						TestID:    "graph-options",
+						LabelFunc: func() string { a.track(); return a.msg().RelationGraphOptions() },
+						Face:      optionsFace,
+						Placement: core.PlaceBottom,
+						Align:     core.AlignEnd,
+						Children: []core.Node{
+							ui.MenuItem{
+								TestID:   "graph-show-attachments",
+								TextFunc: func() string { a.track(); return a.msg().ShowAttachments() },
+								Checked:  func() bool { a.track(); return a.state.GraphAttachments },
+								OnSelect: func() {
+									a.state.GraphAttachments = !a.state.GraphAttachments
+									a.graphDirty = true
+									a.invalidate()
+								},
+							},
+						},
+					},
+					floatingDiscButton(lucide.X, a.msg().Close(), a.closeGraph, "graph-close"),
+				},
+			},
+		},
+		Children: []core.Node{
+			locusui.GraphView{
+				TestID:     "graph-view",
+				State:      a.graphState,
+				Data:       func() locusui.GraphData { a.track(); return a.graphData() },
+				Label:      a.msg().RelationGraph(),
+				OnOpen:     a.openGraphNote,
 				Palette:    graphDarkPalette(),
 				GroupColor: graphGroupColor,
-				Empty: func(c *ui.Context) {
-					components.Text(c, a.text("No notes to show.")).TextColor(theme.DarkPalette().TextMuted)
+				Style:      ui.FillRest,
+				Empty: core.Text{
+					ContentFunc: func() string { a.track(); return a.msg().NoNotes() },
+					Style:       ui.TypeBody.Merge(core.Style{Color: core.RGB(0xa1a1aa)}),
 				},
-			})
-		})
-		backdrop.Children(func() {
-			ui.Box(c).Absolute().Top(16).Right(16).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					floatingDiscButton(c, lucide.SlidersHorizontal(), a.text("Relation graph options")).Menu(a.graphOptionsMenu)
-					floatingDiscButton(c, lucide.X(), a.text("Close")).OnClick(a.closeGraph)
-				})
-			})
-		})
-	})
-}
-
-// graphOptionsMenu toggles the note attachments that appear in the graph.
-func (a *application) graphOptionsMenu(m *ui.Menu) {
-	if m.Item(a.text("Show attachments")).Checked(a.state.GraphAttachments).Chosen() {
-		a.state.GraphAttachments = !a.state.GraphAttachments
-		a.graphDirty = true
+			},
+		},
 	}
 }
 
 // graphData projects the document tree and discovered links into nodes and
 // edges. It is cached until the model or link results change.
-func (a *application) graphData() graph.Data {
+func (a *application) graphData() locusui.GraphData {
 	if !a.graphDirty {
 		return a.graphDataCache
 	}
-	var nodes []graph.Node
-	var edges []graph.Edge
+	var nodes []locusui.GraphNode
+	var edges []locusui.GraphEdge
 	known := map[string]bool{}
 	var walk func([]*library.Note, string)
 	walk = func(notes []*library.Note, parent string) {
 		for _, n := range notes {
 			known[n.Path] = true
-			nodes = append(nodes, graph.Node{ID: n.Path, Label: n.Title, Group: graphGroup(n.Path), Openable: true})
+			nodes = append(nodes, locusui.GraphNode{ID: n.Path, Label: n.Title, Group: graphGroup(n.Path), Openable: true})
 			if parent != "" {
-				edges = append(edges, graph.Edge{Source: parent, Target: n.Path, Style: graph.EdgeStyle{Opacity: graphHierarchyOpacity}})
+				edges = append(edges, locusui.GraphEdge{Source: parent, Target: n.Path, Style: locusui.GraphEdgeStyle{Opacity: graphHierarchyOpacity}})
 			}
 			walk(n.Children, n.Path)
 		}
@@ -282,11 +298,11 @@ func (a *application) graphData() graph.Data {
 				continue
 			}
 			id := graphAttachmentID(attachment.Note, attachment.Name)
-			nodes = append(nodes, graph.Node{
+			nodes = append(nodes, locusui.GraphNode{
 				ID: id, Label: attachment.Name, Group: graphAttachmentGroup,
 				Color: graphAttachmentFill, LabelColor: graphAttachmentLabel,
 			})
-			edges = append(edges, graph.Edge{Source: attachment.Note, Target: id, Style: graph.EdgeStyle{Opacity: graphAttachmentOpacity}})
+			edges = append(edges, locusui.GraphEdge{Source: attachment.Note, Target: id, Style: locusui.GraphEdgeStyle{Opacity: graphAttachmentOpacity}})
 			seen[edgeKey{attachment.Note, id}] = true
 		}
 	}
@@ -296,9 +312,9 @@ func (a *application) graphData() graph.Data {
 			continue
 		}
 		seen[key] = true
-		edges = append(edges, graph.Edge{Source: relation.Source, Target: relation.Target})
+		edges = append(edges, locusui.GraphEdge{Source: relation.Source, Target: relation.Target})
 	}
-	a.graphDataCache = graph.Data{Nodes: nodes, Edges: edges}
+	a.graphDataCache = locusui.GraphData{Nodes: nodes, Edges: edges}
 	a.graphDirty = false
 	return a.graphDataCache
 }

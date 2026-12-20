@@ -202,3 +202,67 @@ func TestUpdatePreferences(t *testing.T) {
 		t.Fatalf("round trip: %+v %v", cfg, err)
 	}
 }
+
+func TestAgentPreferencesAndLegacyTerminalSurvival(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.yaml")
+	legacy := []byte("theme: dark\nterminal: system\nagent: codex\nagent_shell: zsh\n")
+	if err := os.WriteFile(p, legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, store, err := Load(p)
+	if err != nil {
+		t.Fatalf("load with legacy terminal keys: %v", err)
+	}
+	if cfg.Agent.Configured() {
+		t.Fatalf("expected unconfigured agent by default, got %+v", cfg.Agent)
+	}
+	if got := cfg.Agent.ResolvedBaseURL(); got != DefaultAgentBaseURL {
+		t.Fatalf("default base URL = %q, want %q", got, DefaultAgentBaseURL)
+	}
+
+	cfg.Agent = AgentConfig{
+		BaseURL: "https://example.invalid/v1",
+		APIKey:  "test-key",
+		Model:   "gpt-4.1-mini",
+	}
+	if !cfg.Agent.Configured() {
+		t.Fatal("expected agent to be configured")
+	}
+	if err := store.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"terminal: system", "agent: codex", "agent_shell: zsh", "agent_base_url:", "agent_api_key:", "agent_model:"} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("expected %q in saved YAML:\n%s", want, b)
+		}
+	}
+
+	got, store, err := Load(p)
+	if err != nil || got != cfg {
+		t.Fatalf("round trip: got=%+v want=%+v err=%v", got, cfg, err)
+	}
+
+	// Clearing optional agent fields removes them while keeping legacy unknown keys.
+	cfg.Agent = AgentConfig{}
+	if err := store.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	b, err = os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"agent_base_url", "agent_api_key", "agent_model"} {
+		if strings.Contains(string(b), gone) {
+			t.Fatalf("cleared field %q remained in YAML:\n%s", gone, b)
+		}
+	}
+	for _, kept := range []string{"terminal: system", "agent: codex", "agent_shell: zsh"} {
+		if !strings.Contains(string(b), kept) {
+			t.Fatalf("legacy unknown key %q lost:\n%s", kept, b)
+		}
+	}
+}

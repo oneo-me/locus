@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/theme"
 )
 
 func TestNoticesRenderAsToasts(t *testing.T) {
@@ -18,24 +18,24 @@ func TestNoticesRenderAsToasts(t *testing.T) {
 	if len(a.notices) != 2 {
 		t.Fatalf("queued %d notices, want 2", len(a.notices))
 	}
-	if a.notices[0].kind != components.ToastError || a.notices[0].title != "first line" || a.notices[0].description != "second line" {
+	if a.notices[0].kind != ui.ToastError || a.notices[0].title != "first line" || a.notices[0].description != "second line" {
 		t.Fatalf("error notice %+v", a.notices[0])
 	}
-	if a.notices[1].kind != components.ToastSuccess || a.notices[1].title != "Saved" {
+	if a.notices[1].kind != ui.ToastSuccess || a.notices[1].title != "Saved" {
 		t.Fatalf("success notice %+v", a.notices[1])
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.LightPalette())
-		a.content(c)
-		components.Toasts(c)
-	}, 650, 400)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return a.root(cx)
+	}, nsgotest.Size(650, 400))
+
 	if len(a.notices) != 0 {
 		t.Fatalf("flush left %d notices queued", len(a.notices))
 	}
-	if !tt.HasText("first line") || !tt.HasText("second line") || !tt.HasText("Saved") {
-		t.Fatalf("toasts missing after flush: %q", tt.Texts())
+	if !hasText(app, "first line") || !hasText(app, "second line") || !hasText(app, "Saved") {
+		t.Fatalf("toasts missing after flush: %q", app.Texts())
 	}
-	a.errorNotice("")
+	app.Post(func() { a.errorNotice("") })
+	app.Settle()
 	if len(a.notices) != 0 {
 		t.Fatal("an empty message queued a notice")
 	}

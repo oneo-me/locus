@@ -4,10 +4,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -89,8 +89,12 @@ func parseGallery(source string) galleryBlock {
 	return result
 }
 
-// Fenced galleries are keyed by their raw fence content so that rendering can
-// match MyGo's parsed blocks without depending on block indices.
+func normalizeFenceCode(code string) string {
+	return strings.TrimSuffix(strings.ReplaceAll(code, "\r\n", "\n"), "\n")
+}
+
+// Fenced galleries are keyed by their normalized fence content so that
+// rendering matches parsed blocks without depending on block indices.
 func markdownResources(body string) (map[string]galleryBlock, []string) {
 	data := []byte(body)
 	root := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(data))
@@ -111,7 +115,7 @@ func markdownResources(body string) (map[string]galleryBlock, []string) {
 				}
 			}
 			if language == "gallery" {
-				code := string(n.Lines().Value(data))
+				code := normalizeFenceCode(string(n.Lines().Value(data)))
 				gallery := parseGallery(code)
 				galleries[code] = gallery
 				for _, item := range gallery.Items {
@@ -124,88 +128,187 @@ func markdownResources(body string) (map[string]galleryBlock, []string) {
 	return galleries, targets
 }
 
-func (a *application) renderGallery(c *ui.Context, block *markdown.CodeBlockView) {
-	gallery := a.galleries[block.Code()]
-	if gallery.Error != "" {
-		components.Text(c, a.text(gallery.Error)).Wrap().TextColor(c.Theme().Danger)
-		return
-	}
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).Children(func() {
-		for i, item := range gallery.Items {
-			bitmap := a.images[item.Target]
-			width := float32(180)
-			if bitmap != nil {
-				w, h := bitmap.Size()
-				width = min(360, max(120, 180*float32(w)/float32(h)))
-			}
-			button := components.Button(c, "", components.ButtonGhost).Key(i).Label(item.Alt).
-				Basis(width).MaxWidthPercent(100).MinWidth(0).Height(180).Padding(0).Radius(8).Clip().Disabled(bitmap == nil)
-			button.Children(func() {
-				if bitmap != nil {
-					components.Image(c, bitmap).Fill().Fit(ui.Cover).Label(item.Alt)
-				} else {
-					components.Text(c, item.Alt+"\n"+a.text("Image unavailable")).Wrap().TextColor(c.Theme().TextMuted)
-				}
-			})
-			if button.Clicked() {
-				a.galleryPreview = item
-				a.galleryPreviewOpen = true
+func (a *application) renderGallery(cx *core.Scope, code string) core.Node {
+	colors := ui.ColorsOf(cx)
+	key := normalizeFenceCode(code)
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		a.trackImages()
+		gallery, ok := a.galleries[key]
+		if !ok {
+			gallery = parseGallery(key)
+		}
+		if gallery.Error != "" {
+			return core.Text{
+				Content:   a.galleryErrorText(gallery.Error),
+				Style:     ui.TypeBody,
+				StyleFunc: ui.Colored(colors.Danger),
 			}
 		}
+		children := make([]core.Node, 0, len(gallery.Items))
+		for _, item := range gallery.Items {
+			item := item
+			bitmap := a.images[item.Target]
+			width := core.Points(180)
+			if bitmap != nil {
+				w, h := bitmap.Size()
+				if h > 0 {
+					width = min(360, max(120, 180*core.Points(w)/core.Points(h)))
+				}
+			}
+			var inner core.Node
+			if bitmap != nil {
+				inner = core.Image{
+					Source:     bitmap.source,
+					ResizeMode: core.Cover,
+					Label:      item.Alt,
+					Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+				}
+			} else {
+				inner = core.View{
+					Style: core.Style{
+						Width:          core.Pct(100),
+						Height:         core.Pct(100),
+						Padding:        core.All(10),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					},
+					StyleFunc: ui.Filled(colors.Inset),
+					Children: []core.Node{
+						core.Text{
+							Content:   item.Alt + "\n" + a.msg().ImageUnavailable(),
+							Style:     ui.TypeCaption.Merge(core.Style{TextAlign: core.TextAlignCenter}),
+							StyleFunc: ui.Colored(colors.Muted),
+						},
+					},
+				}
+			}
+			disabled := bitmap == nil
+			children = append(children, base.Button{
+				Label:    item.Alt,
+				Disabled: func() bool { return disabled },
+				OnPress: func(core.PressEvent) {
+					a.galleryPreview = item
+					a.galleryPreviewOpen = true
+					a.invalidate()
+				},
+				Style: core.Style{
+					FlexBasis:    core.Pt(width),
+					MaxWidth:     core.Pct(100),
+					MinWidth:     core.Pt(0),
+					Height:       core.Pt(180),
+					CornerRadius: 8,
+					Overflow:     core.Hidden,
+				},
+				Children: []core.Node{inner},
+			})
+		}
+		return core.View{
+			Style: core.Style{
+				Direction: core.Row,
+				Width:     core.Pct(100),
+				MinWidth:  core.Pt(0),
+				Wrap:      core.Wrap,
+				Gap:       8,
+			},
+			Children: children,
+		}
 	})
+}
+
+// floatingDiscButton builds a translucent dark circular icon button using
+// NSGo's filled IconButton so it stays legible over dimmed image previews and
+// the dark relation graph in both themes.
+func floatingDiscButton(icon func() *core.SVG, label string, onPress func(), testID string) ui.IconButton {
+	return ui.IconButton{
+		Icon:     icon,
+		Label:    label,
+		Variant:  ui.IconButtonFilled,
+		Size:     36,
+		IconSize: 18,
+		Fill:     ui.Fixed(core.RGBA(0x000000, 0.55)),
+		Tint:     ui.Fixed(core.RGB(0xFFFFFF)),
+		OnPress:  onPress,
+		TestID:   testID,
+	}
 }
 
 // galleryDialog shows the activated thumbnail full-window over a dimmed
-// backdrop. The panel itself has no surface: only the image and the window's
-// top-right close control are drawn, and clicking the backdrop or pressing
-// Escape dismisses it.
-func (a *application) galleryDialog(c *ui.Context) {
-	if !a.galleryPreviewOpen {
-		return
-	}
-	bitmap := a.images[a.galleryPreview.Target]
-	if bitmap == nil {
-		a.galleryPreviewOpen = false
-		return
-	}
-	w, h := c.Size()
-	iw, ih := bitmap.Size()
-	if iw <= 0 || ih <= 0 {
-		a.galleryPreviewOpen = false
-		return
-	}
-	// Keep the picture clear of the close control in the window's corner.
-	scale := min(max(1, w-96)/float32(iw), max(1, h-140)/float32(ih))
-	dw, dh := float32(iw)*scale, float32(ih)*scale
-	ui.DialogBase(c, &a.galleryPreviewOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.72))
-		panel.Label(a.galleryPreview.Alt).Width(dw).Height(dh).Children(func() {
-			components.Image(c, bitmap).Fill().Fit(ui.Contain).Label(a.galleryPreview.Alt)
-		})
-		backdrop.Children(func() {
-			ui.Box(c).Absolute().Top(16).Right(16).Children(func() {
-				floatingDiscButton(c, lucide.X(), a.text("Close")).OnClick(func() { a.galleryPreviewOpen = false })
-			})
-		})
-	})
-}
-
-// floatingDiscButton is a translucent disc that stays legible over the dimmed
-// image preview and the dark relation graph in both themes, unlike the
-// theme-tinted sidebar controls.
-func floatingDiscButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
-	size := max(36, c.Theme().Rem(2.25))
-	b := ui.ButtonBase(c).Size(size, size).Radius(size / 2).
-		Background(ui.RGBA(0, 0, 0, 0.55)).TextColor(ui.RGBA(255, 255, 255, 1)).Label(label)
-	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		if b.Pressed() {
-			p.Fill(r, ui.RGBA(255, 255, 255, 0.28), size/2)
-		} else if b.Hovered() {
-			p.Fill(r, ui.RGBA(255, 255, 255, 0.16), size/2)
+// backdrop. Clicking the backdrop or pressing Escape dismisses it.
+func (a *application) galleryDialog(cx *core.Scope) core.Node {
+	env := cx.Env()
+	open := func() bool {
+		a.track()
+		a.trackImages()
+		if !a.galleryPreviewOpen {
+			return false
 		}
-	}).Children(func() {
-		components.Icon(c, icon).Size(18, 18)
-	})
-	components.Tooltip(c, b, label)
-	return b
+		bm := a.images[a.galleryPreview.Target]
+		if bm == nil {
+			return false
+		}
+		iw, ih := bm.Size()
+		return iw > 0 && ih > 0
+	}
+	closeDialog := func() {
+		a.galleryPreviewOpen = false
+		a.invalidate()
+	}
+	return base.Dialog{
+		Open: open,
+		OnOpenChange: func(next bool, _ base.Reason) {
+			a.galleryPreviewOpen = next
+			a.invalidate()
+		},
+		Animation:     core.ModalNone,
+		LabelFunc:     func() string { a.track(); return a.galleryPreview.Alt },
+		TestID:        "gallery-dialog",
+		BackdropStyle: core.Style{Background: core.RGBA(0x000000, 0.72)},
+		PopupStyleFunc: func() core.Style {
+			a.track()
+			a.trackImages()
+			bm := a.images[a.galleryPreview.Target]
+			if bm == nil {
+				return core.Style{}
+			}
+			iw, ih := bm.Size()
+			if iw <= 0 || ih <= 0 {
+				return core.Style{}
+			}
+			win := env.Window()
+			scale := min(max(core.Points(1), win.Width-96)/core.Points(iw), max(core.Points(1), win.Height-140)/core.Points(ih))
+			return core.Style{
+				Width:  core.Pt(core.Points(iw) * scale),
+				Height: core.Pt(core.Points(ih) * scale),
+			}
+		},
+		After: []core.Node{
+			core.View{
+				Style: core.Style{
+					Position: core.Absolute,
+					Top:      core.Pt(16),
+					Right:    core.Pt(16),
+					ZIndex:   2,
+				},
+				Children: []core.Node{
+					floatingDiscButton(lucide.X, a.msg().Close(), closeDialog, "gallery-close"),
+				},
+			},
+		},
+		Children: []core.Node{
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				a.track()
+				a.trackImages()
+				bm := a.images[a.galleryPreview.Target]
+				if bm == nil {
+					return nil
+				}
+				return core.Image{
+					Source:     bm.source,
+					ResizeMode: core.Contain,
+					Label:      a.galleryPreview.Alt,
+					Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+				}
+			}),
+		},
+	}
 }

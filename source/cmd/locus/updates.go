@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/nsgo-dev/nsgo/updater"
 )
 
 const (
@@ -36,7 +37,7 @@ const (
 )
 
 // availableUpdate is a newer signed release. install downloads it, checks
-// its signature, and replaces the app; the new version runs after a relaunch.
+// its signature, and prepares the update; the new version runs after a relaunch.
 type availableUpdate struct {
 	Version, Notes string
 	install        func(context.Context, func(downloaded, total int64)) error
@@ -47,15 +48,15 @@ type availableUpdate struct {
 type updateFlow struct {
 	enabled  bool
 	check    func(context.Context) (*availableUpdate, error)
+	relaunch func()
 	phase    updatePhase
 	found    *availableUpdate
 	progress float64
 	err      string
 	notified string // the version a toast already announced
-	notes    markdown.Options
 	cancel   context.CancelFunc
 	timer    *time.Timer
-	// post returns work to the UI thread; nil uses the window. Tests replace it.
+	// post returns work to the UI thread; nil uses the scope. Tests replace it.
 	post func(func())
 }
 
@@ -68,21 +69,118 @@ func (a *application) postUpdate(fn func()) {
 	}
 }
 
-// checkRelease asks MyGo's updater for a newer release than the running one.
-func checkRelease(ctx context.Context) (*availableUpdate, error) {
-	up, err := mygo.Updater.Check(ctx)
-	if err != nil || up == nil {
-		return nil, err
+// checkNSGoRelease asks NSGo's updater for a newer release than the running one.
+func (a *application) checkNSGoRelease(ctx context.Context) (*availableUpdate, error) {
+	if a.cx == nil || a.cx.Disposed() {
+		return nil, nil
 	}
-	return &availableUpdate{Version: up.Version, Notes: up.Notes, install: up.Install}, nil
+	done := make(chan updater.Update, 1)
+	a.post(func() {
+		if a.cx == nil || a.cx.Disposed() {
+			done <- updater.Update{}
+			return
+		}
+		updater.Find(a.cx, false, func(u updater.Update) {
+			done <- u
+		})
+	})
+	var u updater.Update
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case u = <-done:
+	}
+	if u.Err != nil {
+		return nil, u.Err
+	}
+	if !u.Found() {
+		return nil, nil
+	}
+	notes := u.Notes.Markdown
+	if notes == "" && u.Notes.Size > 0 {
+		notesCh := make(chan string, 1)
+		a.post(func() {
+			if a.cx == nil || a.cx.Disposed() {
+				notesCh <- ""
+				return
+			}
+			updater.LoadNotes(a.cx, u.Notes, func(md string, _ error) {
+				notesCh <- md
+			})
+		})
+		select {
+		case <-ctx.Done():
+		case notes = <-notesCh:
+		}
+	}
+	return &availableUpdate{
+		Version: u.Version,
+		Notes:   notes,
+		install: func(ctx context.Context, progress func(downloaded, total int64)) error {
+			errCh := make(chan error, 1)
+			stopPoll := make(chan struct{})
+			defer close(stopPoll)
+			a.post(func() {
+				if a.cx == nil || a.cx.Disposed() {
+					errCh <- context.Canceled
+					return
+				}
+				updater.Download(a.cx, u, func(err error) {
+					if err == nil && a.cx != nil && !a.cx.Disposed() {
+						updater.InstallOnQuit(a.cx)
+					}
+					errCh <- err
+				})
+			})
+			ticker := time.NewTicker(100 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case err := <-errCh:
+					return err
+				case <-ticker.C:
+					a.post(func() {
+						if a.cx == nil || a.cx.Disposed() {
+							return
+						}
+						st := updater.Status(a.cx)
+						if st.Total > 0 && progress != nil {
+							progress(st.Loaded, st.Total)
+						}
+					})
+				}
+			}
+		},
+	}, nil
+}
+
+func (a *application) relaunchForUpdate() {
+	if a.updates.relaunch != nil {
+		a.updates.relaunch()
+		return
+	}
+	if a.cx == nil || a.cx.Disposed() {
+		return
+	}
+	updater.Install(a.cx, func(err error) {
+		if err != nil {
+			desktop.RequestRestart(a.cx)
+		}
+	})
 }
 
 // startUpdates enables the flow for builds that can replace themselves and
 // schedules the first background check. Development builds and package-managed
 // installs stay disabled.
 func (a *application) startUpdates() {
-	a.updates.enabled = mygo.Updater.Enabled()
-	a.updates.check = checkRelease
+	if a.cx == nil || a.cx.Disposed() {
+		return
+	}
+	cap := updater.CapabilityOf(a.cx)
+	a.updates.enabled = cap.Managed == updater.ManagedSelf
+	a.updates.check = a.checkNSGoRelease
 	if a.updates.enabled {
 		a.updates.timer = time.AfterFunc(updateFirstDelay, func() { a.postUpdate(a.backgroundUpdateCheck) })
 	}
@@ -118,9 +216,9 @@ func (a *application) checkForUpdates() {
 
 // openAbout shows the About page in Settings.
 func (a *application) openAbout() {
-	a.settingState.Category = "about"
-	a.settingState.Query = ""
-	a.settingsOpen, a.terminalOpen, a.commandsOpen = true, false, false
+	a.setSettingsCategory("about")
+	a.setSettingsQuery("")
+	a.settingsOpen, a.commandsOpen = true, false
 	a.invalidate()
 }
 
@@ -156,14 +254,14 @@ func (a *application) checkUpdates(manual bool) {
 				return
 			}
 			u.phase, u.found = updateAvailable, found
-			u.notes = markdown.Options{OnLink: a.openLink}
 			a.invalidate()
 			switch {
 			case !manual && a.cfg.UpdateDownloads:
 				a.installUpdate()
 			case !manual && u.notified != found.Version:
 				u.notified = found.Version
-				a.actionNotice(fmt.Sprintf("Locus %s", found.Version), a.text("A new version is available."), a.text("Details"), a.openAbout)
+				m := a.msg()
+				a.actionNotice(fmt.Sprintf("Locus %s", found.Version), m.NewVersionAvailable(), m.UpdateDetails(), a.openAbout)
 			}
 		})
 	}()
@@ -191,13 +289,14 @@ func (a *application) installUpdate() {
 			cancel()
 			if err != nil {
 				u.phase, u.err = updateAvailable, err.Error()
-				a.errorNotice(a.text("Update failed") + "\n" + err.Error())
+				a.errorNotice(a.msg().UpdateFailed() + "\n" + err.Error())
 				return
 			}
 			u.phase = updateReady
 			a.invalidate()
-			if !a.settingsOpen || a.settingState.Category != "about" {
-				a.actionNotice(fmt.Sprintf("Locus %s", found.Version), a.text("Restart Locus to finish updating."), a.text("Restart"), mygo.App.Relaunch)
+			if !a.settingsOpen || a.getSettingsCategory() != "about" {
+				m := a.msg()
+				a.actionNotice(fmt.Sprintf("Locus %s", found.Version), m.RestartToFinishUpdating(), m.Restart(), a.relaunchForUpdate)
 			}
 		})
 	}()
@@ -211,92 +310,175 @@ func (a *application) updatePending() bool {
 
 // appVersion is the running version, empty for builds without one.
 func appVersion() string {
-	if mygo.IsDev() {
+	info := core.App()
+	if info.Development {
 		return ""
 	}
-	return mygo.App.Version()
+	return info.Version
 }
 
 // updateStatus describes the flow in the About page.
 func (a *application) updateStatus() string {
 	u := &a.updates
+	m := a.msg()
 	switch {
 	case !u.enabled:
-		return a.text("This build does not update itself.")
+		return m.ThisBuildDoesNotUpdateItself()
 	case u.phase == updateChecking:
-		return a.text("Checking for updates…")
+		return m.CheckingForUpdates()
 	case u.phase == updateAvailable && u.err != "":
-		return a.text("Update failed") + " · " + u.err
+		return m.UpdateFailed() + " · " + u.err
 	case u.phase == updateAvailable:
-		return a.text("New version") + " " + u.found.Version
+		return m.NewVersion() + " " + u.found.Version
 	case u.phase == updateDownloading:
-		return a.text("Downloading update…") + fmt.Sprintf(" %d%%", int(u.progress*100))
+		return m.DownloadingUpdate() + fmt.Sprintf(" %d%%", int(u.progress*100))
 	case u.phase == updateReady:
-		return a.text("Restart Locus to finish updating.")
+		return m.RestartToFinishUpdating()
 	case u.phase == updateFailed:
-		return a.text("Update failed") + " · " + u.err
+		return m.UpdateFailed() + " · " + u.err
 	}
-	checked := a.text("Not checked yet")
+	checked := m.NotCheckedYet()
 	if !a.state.UpdateChecked.IsZero() {
-		checked = a.text("Last checked") + " · " + a.state.UpdateChecked.Local().Format("2006-01-02 15:04")
+		checked = m.LastChecked() + " · " + a.state.UpdateChecked.Local().Format("2006-01-02 15:04")
 	}
 	if u.phase == updateCurrent {
-		return a.text("Locus is up to date.") + " " + checked
+		return m.UpToDate() + " " + checked
 	}
 	return checked
 }
 
 // updateAction builds the control that moves the flow forward.
-func (a *application) updateAction(c *ui.Context) {
+func (a *application) updateAction() core.Node {
 	u := &a.updates
+	m := a.msg()
 	switch u.phase {
 	case updateChecking:
-		components.Button(c, a.text("Checking…"), components.ButtonSecondary).Shrink(0).Disabled(true)
+		return ui.Button{
+			Text:     m.Checking(),
+			Variant:  ui.ButtonSecondary,
+			Disabled: func() bool { return true },
+		}
 	case updateAvailable:
-		components.Button(c, a.text("Download and install"), components.ButtonPrimary).Shrink(0).OnClick(a.installUpdate)
+		return ui.Button{
+			Text:    m.DownloadAndInstall(),
+			Variant: ui.ButtonPrimary,
+			OnPress: a.installUpdate,
+		}
 	case updateDownloading:
-		components.Progress(c, u.progress).Width(c.Theme().Space(40)).Shrink(0)
+		return ui.Progress{
+			Value: func() float32 { a.track(); return float32(a.updates.progress * 100) },
+			Label: m.DownloadingUpdate(),
+			Style: core.Style{Width: core.Pt(160)},
+		}
 	case updateReady:
-		components.Button(c, a.text("Restart to update"), components.ButtonPrimary).Shrink(0).OnClick(mygo.App.Relaunch)
+		return ui.Button{
+			Text:    m.RestartToUpdate(),
+			Variant: ui.ButtonPrimary,
+			OnPress: a.relaunchForUpdate,
+		}
 	default:
-		components.Button(c, a.text("Check for updates"), components.ButtonSecondary).Shrink(0).Disabled(!u.enabled).OnClick(func() { a.checkUpdates(true) })
+		return ui.Button{
+			Text:     m.CheckForUpdatesButton(),
+			Variant:  ui.ButtonSecondary,
+			Disabled: func() bool { a.track(); return !a.updates.enabled },
+			OnPress:  func() { a.checkUpdates(true) },
+		}
 	}
 }
 
 // aboutCategory is the About page: the running version, update status and
 // release notes, and the automatic update preferences.
-func (a *application) aboutCategory() components.SettingsCategory {
+func (a *application) aboutCategory(cx *core.Scope) ui.SettingsCategory {
+	colors := ui.ColorsOf(cx)
+	m := a.msg()
 	version := appVersion()
 	if version == "" {
-		version = a.text("Development build")
+		version = m.DevelopmentBuild()
 	}
-	items := []components.SettingsItem{
-		{ID: "status", Title: a.text("Software update"), Description: a.updateStatus(), Build: a.updateAction},
+	items := []ui.SettingsItem{
+		{ID: "status", Title: m.SoftwareUpdate(), Description: a.updateStatus(), Control: a.updateAction()},
 	}
 	if u := &a.updates; u.found != nil && u.found.Notes != "" && u.phase >= updateAvailable && u.phase <= updateReady {
-		items = append(items, components.SettingsItem{ID: "notes", Title: a.text("Release notes"), Description: u.found.Notes, Content: func(c *ui.Context) {
-			ui.Column(c).FillWidth().Gap(c.Theme().Space(2)).Children(func() {
-				components.Text(c, a.text("Release notes")+" · "+u.found.Version).Wrap()
-				markdown.View(c, u.found.Notes, &u.notes).FillWidth()
-			})
-		}})
+		notes := u.found.Notes
+		ver := u.found.Version
+		items = append(items, ui.SettingsItem{
+			ID:          "notes",
+			Title:       m.ReleaseNotes(),
+			Description: notes,
+			Content: core.View{
+				Style: core.Style{Width: core.Pct(100), Gap: 8},
+				Children: []core.Node{
+					core.Text{
+						Content:   m.ReleaseNotes() + " · " + ver,
+						Style:     ui.TypeLabel,
+						StyleFunc: ui.Colored(colors.Text),
+					},
+					ui.TextView{
+						Markdown:   notes,
+						Selectable: true,
+						OnLinkPress: func(e textview.LinkPressEvent) {
+							a.openLink(e.URL)
+						},
+					},
+				},
+			},
+		})
 	}
 	items = append(items,
-		components.SettingsItem{ID: "automatic-checks", Title: a.text("Check for updates automatically"), Description: a.text("Locus checks once a day and tells you when a new version is available."), Build: func(c *ui.Context) {
-			if components.Switch(c, &a.cfg.UpdateChecks, a.text("Check for updates automatically"), components.SwitchOptions{HideLabel: true}).Changed() {
-				a.saveConfig()
-			}
-		}},
-		components.SettingsItem{ID: "automatic-downloads", Title: a.text("Download and install updates automatically"), Description: a.text("Updates found in the background install without asking and run at the next launch."), Build: func(c *ui.Context) {
-			if components.Switch(c, &a.cfg.UpdateDownloads, a.text("Download and install updates automatically"), components.SwitchOptions{HideLabel: true}).Changed() {
-				a.saveConfig()
-			}
-		}},
+		ui.SettingsItem{
+			ID:          "automatic-checks",
+			Title:       m.CheckForUpdatesAutomatically(),
+			Description: m.AutomaticChecksDescription(),
+			Control: ui.Switch{
+				Label:   m.CheckForUpdatesAutomatically(),
+				Checked: func() bool { a.track(); return a.cfg.UpdateChecks },
+				OnChange: func(on bool) {
+					a.cfg.UpdateChecks = on
+					a.saveConfig()
+					a.invalidate()
+				},
+			},
+		},
+		ui.SettingsItem{
+			ID:          "automatic-downloads",
+			Title:       m.DownloadAndInstallUpdatesAutomatically(),
+			Description: m.UpdatesInstallInBackground(),
+			Control: ui.Switch{
+				Label:   m.DownloadAndInstallUpdatesAutomatically(),
+				Checked: func() bool { a.track(); return a.cfg.UpdateDownloads },
+				OnChange: func(on bool) {
+					a.cfg.UpdateDownloads = on
+					a.saveConfig()
+					a.invalidate()
+				},
+			},
+		},
 	)
-	return components.SettingsCategory{ID: "about", Section: a.text("Application"), Icon: lucide.Info(), Title: a.text("About"), Groups: []components.SettingsGroup{
-		{ID: "app", Items: []components.SettingsItem{{ID: "version", Title: "Locus", Description: version, Keywords: []string{a.text("Version")}, Build: func(c *ui.Context) {
-			components.Button(c, a.text("Release history"), components.ButtonSecondary).Shrink(0).OnClick(func() { a.openLink(releasesURL) })
-		}}}},
-		{ID: "updates", Title: a.text("Updates"), Items: items},
-	}}
+	return ui.SettingsCategory{
+		ID:      "about",
+		Section: m.Application(),
+		Icon:    lucide.Info,
+		Title:   m.About(),
+		Groups: []ui.SettingsGroup{
+			{
+				ID: "app",
+				Items: []ui.SettingsItem{{
+					ID:          "version",
+					Title:       "Locus",
+					Description: version,
+					Keywords:    []string{m.Version()},
+					Control: ui.Button{
+						Text:    m.ReleaseHistory(),
+						Variant: ui.ButtonSecondary,
+						OnPress: func() { a.openLink(releasesURL) },
+					},
+				}},
+			},
+			{
+				ID:    "updates",
+				Title: m.Updates(),
+				Items: items,
+			},
+		},
+	}
 }

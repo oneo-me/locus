@@ -6,40 +6,61 @@ import (
 	"flag"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+	"github.com/nsgo-dev/nsgo"
+	agio "github.com/nsgo-dev/nsgo-agio"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/ui"
+	locusagent "github.com/oneo-me/locus/internal/agent"
 	"github.com/oneo-me/locus/internal/canvas"
 	"github.com/oneo-me/locus/internal/discovery"
 	"github.com/oneo-me/locus/internal/library"
 	"github.com/oneo-me/locus/internal/preferences"
+	locusui "github.com/oneo-me/locus/internal/ui"
 	"github.com/oneo-me/locus/internal/workspace"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/components/command"
-	"github.com/oneo-me/onevra/source/components/graph"
-	"github.com/oneo-me/onevra/source/shells/sidebar"
-	"github.com/oneo-me/onevra/source/theme"
 )
 
 type application struct {
-	shell                      *sidebar.Shell
+	cx                  *core.Scope
+	rev                 *core.Signal[int]
+	treeRev             *core.Signal[int]
+	imagesRev           *core.Signal[int]
+	iconsRev            *core.Signal[int]
+	agentRuntimeRev     *core.Signal[int]
+	agentConvSig        *core.Signal[string]
+	canvasURLSig        *core.Signal[string]
+	canvasURLVal        string
+	sidebarOpen         *core.Signal[bool]
+	sidebarWidth        *core.Signal[core.Points]
+	articleScrollY      *core.Signal[core.Points]
+	settingsCategory    *core.Signal[string]
+	settingsQuery       *core.Signal[string]
+	settingsCategoryVal string
+	settingsQueryVal    string
+	treeSelection       *ui.Selection
+	toaster             *ui.Toaster
+	webRef              *core.Ref
+	postOverride        func(func())
+	devOverride         *bool
+
 	model                      workspace.Model
-	tree                       components.TreeVirtualizedState[string]
+	expanded                   map[string]bool
 	cursor                     int
 	treeRoot                   string
 	renderedSource             string
+	parsedDoc                  textview.Document
 	documentKey                string
-	mdOptions                  markdown.Options
 	galleries                  map[string]galleryBlock
 	galleryPreview             galleryItem
 	galleryPreviewOpen         bool
 	attachmentBlocks           map[string]attachmentBlock
-	articleScroll              ui.ScrollState
 	articleScrollRoot          string
 	articleScrollNote          string
 	choosing, closing          bool
@@ -48,12 +69,12 @@ type application struct {
 	children                   map[string][]string
 	roots                      []string
 	cfg                        preferences.Config
+	dataDir                    string
 	writer                     *preferences.Writer
 	state                      preferences.State
 	statePath                  string
 	stateWritable              bool
 	restore                    bool
-	hidden                     bool // Native tests prepare the window without showing it.
 	notices                    []notice
 	reportedError              string
 	watchCancel                context.CancelFunc
@@ -62,7 +83,7 @@ type application struct {
 	service                    *discovery.Service
 	mcpKey, mcpError           string
 	router                     canvas.Router
-	web                        *mygo.WebView
+	schemeRegistered           bool
 	session                    *canvas.Session
 	canvasKey                  string
 	canvasGeneration           uint64
@@ -70,29 +91,30 @@ type application struct {
 	canvasLoading              bool
 	settingsOpen, commandsOpen bool
 	graphOpen                  bool
-	graphState                 graph.State
+	graphState                 *locusui.GraphState
 	graphLinks                 []library.Relation
 	graphAttachments           []library.Attachment
 	graphLinksKey              string
 	graphTicket                uint64
 	graphDirty                 bool
-	graphDataCache             graph.Data
-	settingState               components.SettingsState
-	palette                    command.State
+	graphDataCache             locusui.GraphData
 	history                    []string
 	historyIndex               int
 	exporting                  bool
-	terminalOpen               bool
-	terminalPreferencesChanged bool
-	terminal                   terminalSession
-	images                     map[string]*ui.Bitmap
+	agentOpen                  bool
+	agentRuntime               *locusagent.Runtime
+	agentBackendOverride       agio.Backend
+	agentClient                *http.Client
+	agentConvID                string
+	agentError                 string
+	images                     map[string]*decodedBitmap
 	imageMu                    sync.Mutex
-	imageLoad                  map[string]*ui.Bitmap
+	imageLoad                  map[string]*decodedBitmap
 	imageReady                 chan struct{}
 	iconRoot                   string
 	iconProjection             *library.Note
 	iconTicket                 uint64
-	noteIcons                  map[string]*ui.Bitmap
+	noteIcons                  map[string]*decodedBitmap
 	imageKey                   string
 	imageTicket                uint64
 	updates                    updateFlow
@@ -109,6 +131,152 @@ func migrateDataDirectory(legacy, data string) {
 	}
 }
 
+func (a *application) ensureScope(cx *core.Scope) {
+	if a.cx == nil {
+		a.cx = cx
+		a.applyLocale()
+	}
+	if a.rev == nil {
+		a.rev = core.NewSignal(cx, 0)
+	}
+	if a.treeRev == nil {
+		a.treeRev = core.NewSignal(cx, 0)
+	}
+	if a.imagesRev == nil {
+		a.imagesRev = core.NewSignal(cx, 0)
+	}
+	if a.iconsRev == nil {
+		a.iconsRev = core.NewSignal(cx, 0)
+	}
+	if a.agentRuntimeRev == nil {
+		a.agentRuntimeRev = core.NewSignal(cx, 0)
+	}
+	if a.agentConvSig == nil {
+		a.agentConvSig = core.NewSignal(cx, a.agentConvID)
+	}
+	if a.canvasURLSig == nil {
+		a.canvasURLSig = core.NewSignal(cx, a.canvasURLVal)
+	}
+	if a.sidebarOpen == nil {
+		a.sidebarOpen = core.NewSignal(cx, !a.state.Collapsed)
+	}
+	if a.sidebarWidth == nil {
+		w := core.Points(252)
+		if a.state.SidebarWidth >= 252 {
+			w = core.Points(a.state.SidebarWidth)
+		}
+		a.sidebarWidth = core.NewSignal(cx, w)
+	}
+	if a.articleScrollY == nil {
+		a.articleScrollY = core.NewSignal(cx, core.Points(0))
+	}
+	a.ensureSettingsSignals(cx)
+	if a.treeSelection == nil {
+		a.treeSelection = ui.NewSelection(cx, false)
+	}
+	if a.toaster == nil {
+		a.toaster = ui.NewToaster(cx)
+	}
+	if a.webRef == nil {
+		a.webRef = &core.Ref{}
+	}
+	if a.graphState == nil {
+		a.graphState = locusui.NewGraphState(cx)
+	}
+	if !a.schemeRegistered {
+		a.schemeRegistered = true
+		if err := cx.ServeSchemeRequest(canvas.Scheme, a.serveCanvasRequest); err != nil {
+			a.errorNotice(err.Error())
+		}
+	}
+}
+
+func (a *application) ensureSettingsSignals(cx *core.Scope) {
+	if a.settingsCategory == nil {
+		a.settingsCategory = core.NewSignal(cx, a.settingsCategoryVal)
+	}
+	if a.settingsQuery == nil {
+		a.settingsQuery = core.NewSignal(cx, a.settingsQueryVal)
+	}
+}
+
+func (a *application) getSettingsCategory() string {
+	if a.settingsCategory != nil {
+		return a.settingsCategory.GetUntracked()
+	}
+	return a.settingsCategoryVal
+}
+
+func (a *application) setSettingsCategory(cat string) {
+	a.settingsCategoryVal = cat
+	if a.settingsCategory != nil && (a.cx == nil || !a.cx.Disposed()) {
+		a.settingsCategory.Set(cat)
+	}
+}
+
+func (a *application) setSettingsQuery(q string) {
+	a.settingsQueryVal = q
+	if a.settingsQuery != nil && (a.cx == nil || !a.cx.Disposed()) {
+		a.settingsQuery.Set(q)
+	}
+}
+
+func (a *application) getCanvasURL() string {
+	if a.canvasURLSig != nil {
+		return a.canvasURLSig.Get()
+	}
+	return a.canvasURLVal
+}
+
+func (a *application) setCanvasURL(u string) {
+	a.canvasURLVal = u
+	if a.canvasURLSig != nil && (a.cx == nil || !a.cx.Disposed()) {
+		a.canvasURLSig.Set(u)
+	}
+}
+
+func (a *application) track() {
+	if a.rev != nil {
+		_ = a.rev.Get()
+	}
+}
+
+func (a *application) trackTree() {
+	if a.treeRev != nil {
+		_ = a.treeRev.Get()
+	}
+}
+
+func (a *application) bumpTree() {
+	if a.treeRev != nil && !a.closing && (a.cx == nil || !a.cx.Disposed()) {
+		a.treeRev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *application) trackImages() {
+	if a.imagesRev != nil {
+		_ = a.imagesRev.Get()
+	}
+}
+
+func (a *application) bumpImages() {
+	if a.imagesRev != nil && !a.closing && (a.cx == nil || !a.cx.Disposed()) {
+		a.imagesRev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *application) trackIcons() {
+	if a.iconsRev != nil {
+		_ = a.iconsRev.Get()
+	}
+}
+
+func (a *application) bumpIcons() {
+	if a.iconsRev != nil && !a.closing && (a.cx == nil || !a.cx.Disposed()) {
+		a.iconsRev.Update(func(n int) int { return n + 1 })
+	}
+}
+
 func main() {
 	directory := flag.String("library", "", "Markdown library directory")
 	flag.Parse()
@@ -119,7 +287,15 @@ func main() {
 	data := filepath.Join(home, ".locus")
 	migrateDataDirectory(filepath.Join(home, ".oneo", "locus"), data)
 	cfg, store, loadErr := preferences.Load(filepath.Join(data, "settings.yaml"))
-	a := &application{cursor: -1, cfg: cfg, statePath: filepath.Join(data, "state.yaml"), stateWritable: true, restore: true, historyIndex: -1}
+	a := &application{
+		cursor:        -1,
+		cfg:           cfg,
+		dataDir:       data,
+		statePath:     filepath.Join(data, "state.yaml"),
+		stateWritable: true,
+		restore:       true,
+		historyIndex:  -1,
+	}
 	if loadErr != nil {
 		a.errorNotice(loadErr.Error())
 	}
@@ -128,30 +304,40 @@ func main() {
 		a.stateWritable = false
 		a.errorNotice(err.Error())
 	}
-	mygo.App.SetName("Locus")
 	if err := os.MkdirAll(data, 0700); err != nil {
 		log.Fatal(err)
 	}
-	mygo.App.SetPath(mygo.PathUserData, data)
-	if !mygo.App.RequestSingleInstanceLock() {
-		return
+
+	rootDir := cfg.Library
+	if *directory != "" {
+		rootDir = *directory
+		a.restore = false
 	}
-	mygo.App.OnSecondInstance(func([]string, string) {
-		a.showWindow()
-	})
-	mygo.App.OnActivate(func(hasVisibleWindows bool) {
-		if !hasVisibleWindows {
-			a.showWindow()
+
+	nsgo.Run(func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		desktop.SetTitle(cx, "Locus")
+		desktop.OnReopen(cx, a.showWindow)
+		desktop.OnQuitRequest(cx, func(*desktop.QuitRequest) {
+			a.quitting = true
+			a.saveState()
+		})
+		if w := desktop.MainWindow(cx); w != nil {
+			w.OnClosing(cx, func(e *desktop.WindowClosing) {
+				a.saveState()
+				if a.retainWindowOnClose() {
+					e.Cancel()
+					w.Hide()
+				}
+			})
+			w.OnClose(cx, a.stop)
 		}
-	})
-	mygo.App.WhenReady(func() {
-		root := cfg.Library
-		if *directory != "" {
-			root = *directory
-			a.restore = false
-		}
-		a.start(root)
-		a.startUpdates()
+		cx.Cleanup(func() {
+			a.stop()
+			if a.writer != nil {
+				a.writer.Close()
+			}
+		})
 		if store != nil {
 			a.writer = preferences.NewWriter(store, func(err error) {
 				if err != nil {
@@ -159,15 +345,22 @@ func main() {
 				}
 			})
 		}
-	})
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
-		a.quitting = true
-		a.saveState()
-	})
-	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.stop(); a.writer.Close() })
-	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
+		a.start(cx, rootDir)
+		a.startUpdates()
+		return a.root(cx)
+	},
+		nsgo.WindowSize(980, 820),
+		nsgo.WindowConstraints(core.WindowConstraints{MinWidth: 980, MinHeight: 820}),
+		nsgo.WindowTitleBar(core.TitleBarHidden, ui.HeaderHeight),
+		nsgo.WindowMaterial(core.WindowMaterialSidebar),
+	)
+}
+
+func (a *application) isDevelopment() bool {
+	if a.devOverride != nil {
+		return *a.devOverride
 	}
+	return core.App().Development
 }
 
 // retainWindowOnClose reports whether closing the main window hides the
@@ -175,70 +368,70 @@ func main() {
 // active in the Dock, while development runs exit so they leave no Dock
 // activity behind.
 func (a *application) retainWindowOnClose() bool {
-	return runtime.GOOS == "darwin" && !a.quitting && !mygo.IsDev()
+	return runtime.GOOS == "darwin" && !a.quitting && !a.isDevelopment()
 }
+
 func (a *application) showWindow() {
-	if a.shell != nil && !a.closing && !a.quitting {
-		a.shell.Window().Show()
-		a.shell.Window().Focus()
+	if a.cx == nil || a.cx.Disposed() || a.closing || a.quitting {
+		return
+	}
+	if w := desktop.MainWindow(a.cx); w != nil {
+		w.Show()
+		w.Focus()
 	}
 }
+
 func (a *application) post(fn func()) {
-	if a.shell != nil {
-		a.shell.Window().Update(func() {
+	if a.postOverride != nil {
+		a.postOverride(fn)
+		return
+	}
+	if a.cx != nil && !a.cx.Disposed() {
+		a.cx.Post(func() {
 			if !a.closing {
 				fn()
 			}
 		})
 	}
 }
-func (a *application) start(root string) {
-	if a.cfg.Agent == "" {
+
+func (a *application) start(cx *core.Scope, root string) {
+	a.ensureScope(cx)
+	if a.cfg.Theme == "" && a.cfg.Language == "" && a.cfg.Port == 0 {
 		a.cfg = preferences.Default()
 	}
 	// Canonical codes keep the language select matched. The file is left as
 	// loaded until the next user-initiated save.
 	if code, ok := explicitCatalog(a.cfg.Language); ok {
 		a.cfg.Language = code
+	} else if a.cfg.Language == "auto" || a.cfg.Language == "" {
+		a.cfg.Language = "system"
 	}
-	if err := mygo.Protocol.Handle(canvas.Scheme, &a.router); err != nil {
-		a.errorNotice(err.Error())
-	}
-	a.shell = sidebar.NewShell(sidebar.ShellOptions{Title: "Locus", Hidden: a.hidden, Width: 980, Height: 820, MinWidth: 980, MinHeight: 820, LeftWidth: 252, LeftMinWidth: 252, LeftMaxWidth: 520, Left: a.left, Content: a.content, ContentTitle: a.title, LeftHeader: a.navigation, LeftToolbar: a.toolbar, Theme: theme.Onevra, Toasts: components.ToastOptions{Placement: components.ToastTop}})
+	a.applyLocale()
 	a.model.Dispatch = func(fn func()) { a.post(fn) }
 	a.model.Changed = a.changed
 	a.resetTree()
 	a.applyAppearance()
 	a.installMenu()
-	a.shell.Window().OnClose(func(e *mygo.CloseEvent) {
-		a.saveState()
-		if a.retainWindowOnClose() {
-			e.PreventDefault()
-			a.shell.Window().Hide()
-		}
-	})
-	a.shell.Window().OnClosed(a.stop)
 	if a.state.SidebarWidth >= 252 {
-		a.shell.SetLeftWidth(a.state.SidebarWidth)
+		a.sidebarWidth.Set(core.Points(a.state.SidebarWidth))
 	}
-	a.shell.SetLeftExpanded(!a.state.Collapsed)
+	a.sidebarOpen.Set(!a.state.Collapsed)
 	if root != "" {
 		a.model.Open(root)
-	} else {
-		a.shell.SetPage(a.libraryPicker)
 	}
 }
+
 func (a *application) resetTree() {
 	a.treeRoot = ""
-	a.tree = components.TreeVirtualizedState[string]{}
+	a.expanded = map[string]bool{}
 	a.cursor = -1
-	a.tree.List.Selected = &a.cursor
-	a.tree.List.OnChange = func() {
-		if a.cursor >= 0 && a.cursor < a.tree.Rows() {
-			a.navigate(a.tree.Item(a.cursor))
-		}
+	if a.treeSelection != nil {
+		a.treeSelection.Clear()
 	}
+	a.bumpTree()
 }
+
 func (a *application) changed() {
 	if a.closing {
 		return
@@ -252,6 +445,7 @@ func (a *application) changed() {
 		a.reportedError = ""
 	}
 	if !a.model.Loading && a.model.Error == nil && a.model.Root != "" {
+		a.rebuildIndex()
 		a.restoreTreeExpansion()
 		if a.watchRoot != a.model.Root {
 			if a.watchCancel != nil {
@@ -297,20 +491,17 @@ func (a *application) changed() {
 			}
 		}
 	}
-	if a.shell != nil {
-		a.syncPage()
-	}
 	a.graphDirty = true
 	a.syncCanvas()
 	a.loadImages()
 	a.loadNoteIcons()
-	if a.shell != nil {
-		a.shell.Window().Invalidate()
-	}
+	a.bumpTree()
+	a.invalidate()
 }
+
 func (a *application) openLibrary(root string) {
-	a.terminalOpen = false
-	a.terminal.close()
+	a.agentOpen = false
+	a.closeAgent()
 	a.stopUpdates()
 	a.rememberTreeExpansion()
 	a.restore = false
@@ -328,50 +519,70 @@ func (a *application) openLibrary(root string) {
 	a.cfg.Library = root
 	a.saveConfig()
 	a.restartMCP()
+	a.invalidate()
 }
+
 func (a *application) chooseLibrary() {
-	if a.choosing {
+	if a.choosing || a.cx == nil || a.cx.Disposed() {
 		return
 	}
 	a.choosing = true
-	parent := a.shell.Window()
-	title := a.text("Open library")
-	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Directory: true})
-		a.post(func() {
-			a.choosing = false
-			if err != nil {
-				a.errorNotice(err.Error())
-			} else if len(paths) == 1 {
-				a.openLibrary(paths[0])
-			}
-		})
-	}()
+	a.invalidate()
+	a.cx.PickDirectories(core.PickDirectoriesOptions{
+		Title: a.msg().OpenLibrary(),
+	}, func(dirs []core.Directory, err error) {
+		a.choosing = false
+		if err != nil {
+			a.errorNotice(err.Error())
+		} else if len(dirs) == 1 && dirs[0].Path != "" {
+			a.openLibrary(dirs[0].Path)
+		}
+		a.invalidate()
+	})
 }
+
 func (a *application) saveConfig() {
 	if a.writer != nil {
 		a.writer.Submit(a.cfg)
 	}
+	a.applyLocale()
 	a.applyAppearance()
 }
+
 func (a *application) saveState() {
-	if a.shell == nil || !a.stateWritable || a.statePath == "" {
+	if !a.stateWritable || a.statePath == "" {
 		return
 	}
 	a.rememberTreeExpansion()
-	state := preferences.State{ExpandedNodes: a.state.ExpandedNodes, Library: a.model.Root, Selected: a.model.Selected, SidebarWidth: a.shell.LeftWidth(), Collapsed: !a.shell.LeftExpanded(), GraphAttachments: a.state.GraphAttachments}
+	width := float32(252)
+	if a.sidebarWidth != nil {
+		width = float32(a.sidebarWidth.GetUntracked())
+	}
+	collapsed := false
+	if a.sidebarOpen != nil {
+		collapsed = !a.sidebarOpen.GetUntracked()
+	}
+	state := preferences.State{
+		ExpandedNodes:    a.state.ExpandedNodes,
+		Library:          a.model.Root,
+		Selected:         a.model.Selected,
+		SidebarWidth:     width,
+		Collapsed:        collapsed,
+		GraphAttachments: a.state.GraphAttachments,
+	}
 	if err := preferences.SaveState(a.statePath, state); err != nil {
 		log.Print(err)
 		a.errorNotice(err.Error())
 	}
 }
+
 func (a *application) stop() {
 	if a.closing {
 		return
 	}
 	a.closing = true
-	a.terminal.close()
-	a.palette.ReleaseInputSource()
+	a.stopUpdates()
+	a.closeAgent()
 	if a.watchCancel != nil {
 		a.watchCancel()
 	}
@@ -380,26 +591,26 @@ func (a *application) stop() {
 		a.service = nil
 	}
 	a.canvasGeneration++
-	if a.web != nil {
-		a.web.Destroy()
-		a.web = nil
-	}
+	a.setCanvasURL("")
 	a.router.CloseAll()
 	a.session = nil
 }
+
 func (a *application) applyAppearance() {
+	if a.cx == nil || a.cx.Disposed() {
+		return
+	}
 	switch a.cfg.Theme {
 	case "light":
-		mygo.Theme.SetSource(mygo.ThemeLight)
+		a.cx.SetAppearance(core.AppearanceLight)
 	case "dark":
-		mygo.Theme.SetSource(mygo.ThemeDark)
+		a.cx.SetAppearance(core.AppearanceDark)
 	default:
-		mygo.Theme.SetSource(mygo.ThemeSystem)
+		a.cx.SetAppearance(core.AppearanceSystem)
 	}
-	if a.shell != nil {
-		a.shell.Window().Invalidate()
-	}
+	a.invalidate()
 }
+
 func (a *application) restartMCP() {
 	a.mcpKey = a.model.Root
 	if a.service != nil {
@@ -408,6 +619,7 @@ func (a *application) restartMCP() {
 	}
 	a.mcpError = ""
 	if !a.cfg.MCP {
+		a.invalidate()
 		return
 	}
 	service, err := discovery.Start(a.model.Root, a.cfg.Port)
@@ -417,7 +629,9 @@ func (a *application) restartMCP() {
 	} else {
 		a.service = service
 	}
+	a.invalidate()
 }
+
 func (a *application) navigate(p string) {
 	if a.graphOpen {
 		a.graphOpen = false
@@ -430,7 +644,9 @@ func (a *application) navigate(p string) {
 		a.historyIndex = len(a.history) - 1
 	}
 	a.model.Select(p)
+	a.invalidate()
 }
+
 func (a *application) back(delta int) {
 	for i := a.historyIndex + delta; i >= 0 && i < len(a.history); i += delta {
 		if library.Find(a.model.Notes, a.history[i]) != nil {
@@ -440,30 +656,70 @@ func (a *application) back(delta int) {
 		}
 	}
 }
+
 func (a *application) refresh() {
 	a.imageKey = ""
 	a.canvasKey = ""
 	a.invalidateGraphRelations()
 	a.model.Refresh()
 	a.syncCanvas()
+	a.invalidate()
 }
+
 func (a *application) toggleSettings() {
 	a.settingsOpen = !a.settingsOpen
-	a.terminalOpen = false
 	a.commandsOpen = false
-	a.shell.Window().Invalidate()
+	a.invalidate()
 }
+
 func (a *application) installMenu() {
-	action := func(fn func()) func(*mygo.MenuItem, *mygo.Window) { return func(*mygo.MenuItem, *mygo.Window) { fn() } }
-	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Locus", Submenu: []*mygo.MenuItem{
-			{Label: a.text("Settings"), Accelerator: "CmdOrCtrl+,", Click: action(a.toggleSettings)},
-			{Label: a.text("Check for Updates…"), Click: action(a.checkForUpdates)},
-			mygo.Separator(),
-			{Role: mygo.RoleQuit},
-		}},
-		{Label: a.text("File"), Submenu: []*mygo.MenuItem{{Label: a.text("Open library"), Accelerator: "CmdOrCtrl+O", Click: action(a.chooseLibrary)}, {Label: a.text("Refresh"), Accelerator: "CmdOrCtrl+R", Click: action(a.refresh)}, {Role: mygo.RoleClose}}},
-		{Role: mygo.RoleEditMenu},
-		{Label: a.text("View"), Submenu: []*mygo.MenuItem{{Label: a.text("Search notes"), Accelerator: "CmdOrCtrl+F", Click: action(func() { a.commandsOpen = !a.commandsOpen; a.shell.Window().Invalidate() })}, {Label: a.text("Terminal"), Accelerator: "CmdOrCtrl+`", Click: action(a.toggleTerminal)}}},
-	}))
+	if a.cx == nil || a.cx.Disposed() || !desktop.IsAvailable(a.cx) {
+		return
+	}
+	m := a.msg()
+	desktop.SetApplicationMenu(a.cx, []desktop.MenuItem{
+		{
+			Label: "Locus",
+			Items: []desktop.MenuItem{
+				{Label: m.Settings(), Shortcut: "mod+,", OnSelect: a.toggleSettings},
+				{Label: m.CheckForUpdates(), OnSelect: a.checkForUpdates},
+				{Separator: true},
+				{Role: core.MenuQuit},
+			},
+		},
+		{
+			Label: m.File(),
+			Items: []desktop.MenuItem{
+				{Label: m.OpenLibrary(), Shortcut: "mod+o", OnSelect: a.chooseLibrary},
+				{Label: m.Refresh(), Shortcut: "mod+r", OnSelect: a.refresh},
+				{Role: core.MenuClose},
+			},
+		},
+		{
+			Label: "Edit",
+			Items: []desktop.MenuItem{
+				{Role: core.MenuUndo},
+				{Role: core.MenuRedo},
+				{Separator: true},
+				{Role: core.MenuCut},
+				{Role: core.MenuCopy},
+				{Role: core.MenuPaste},
+				{Role: core.MenuSelectAll},
+			},
+		},
+		{
+			Label: m.View(),
+			Items: []desktop.MenuItem{
+				{
+					Label:    m.SearchNotes(),
+					Shortcut: "mod+f",
+					OnSelect: func() {
+						a.commandsOpen = !a.commandsOpen
+						a.invalidate()
+					},
+				},
+				{Label: m.Agent(), Shortcut: "mod+shift+a", OnSelect: a.toggleAgent},
+			},
+		},
+	})
 }

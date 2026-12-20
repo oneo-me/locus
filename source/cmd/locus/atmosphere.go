@@ -3,7 +3,7 @@ package main
 import (
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 // Port of note_atmosphere.rs at eabab1e. Keep the tables, salts, rounding,
@@ -20,14 +20,14 @@ func atmosphereHSL(h, s, l, a float64) atmosphereColor {
 	return atmosphereColor{float32(h / 360), float32(s / 100), float32(l / 100), float32(a)}
 }
 func (c atmosphereColor) opacity(a float32) atmosphereColor { c.A *= a; return c }
-func (c atmosphereColor) ui() ui.Color {
+func (c atmosphereColor) ui() core.Color {
 	h, s, l := float64(c.H)*360, float64(c.S), float64(c.L)
 	a := s * math.Min(l, 1-l)
-	channel := func(n float64) uint8 {
+	channel := func(n float64) uint32 {
 		k := math.Mod(n+h/30, 12)
-		return uint8(math.Round(255 * (l - a*math.Max(-1, math.Min(math.Min(k-3, 9-k), 1)))))
+		return uint32(uint8(math.Round(255 * (l - a*math.Max(-1, math.Min(math.Min(k-3, 9-k), 1))))))
 	}
-	return ui.RGBA(channel(0), channel(8), channel(4), c.A)
+	return core.RGBA(channel(0)<<16|channel(8)<<8|channel(4), c.A)
 }
 
 type atmosphereKind uint8

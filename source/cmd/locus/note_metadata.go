@@ -2,11 +2,10 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -44,6 +43,7 @@ func noteMetadataFields(node *yaml.Node, top bool) []noteMetadataField {
 	}
 	return fields
 }
+
 func noteMetadataScalar(node *yaml.Node) string {
 	if node == nil {
 		return "null"
@@ -63,40 +63,109 @@ func noteMetadataScalar(node *yaml.Node) string {
 }
 
 // Summary and recursive YAML rows share one surface, as in note_metadata.rs.
-func noteMetadataPanel(c *ui.Context, summary string, node *yaml.Node, color ui.Color) {
+func noteMetadataPanel(cx *core.Scope, summary string, node *yaml.Node, color core.Color) core.Node {
 	fields := noteMetadataFields(node, true)
 	if strings.TrimSpace(summary) == "" && len(fields) == 0 {
-		return
+		return nil
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Radius(8).Clip().Background(color).Children(func() {
-		if strings.TrimSpace(summary) != "" {
-			components.Text(c, summary).FillWidth().MinWidth(0).Padding(8, 14).FontSize(14).FixedLineHeight(21).Wrap().TextColor(c.Theme().Text)
-		}
-		if len(fields) > 0 {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(4, 0).Children(func() { noteMetadataList(c, fields, 0) })
-		}
-	})
-}
-func noteMetadataList(c *ui.Context, fields []noteMetadataField, depth int) {
-	width := float32(0)
-	for _, field := range fields {
-		for _, line := range strings.Split(field.label, "\n") {
-			w, _ := c.MeasureText(0, ui.Span{Text: line, Size: 12, Weight: 500})
-			width = max(width, w)
-		}
-	}
-	width = float32(math.Ceil(float64(width + 28)))
-	for _, field := range fields {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Children(func() {
-			components.Text(c, field.label).Width(width).Shrink(0).Padding(2, 14).FontSize(12).FontWeight(500).FixedLineHeight(18).TextColor(c.Theme().TextMuted)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				children := noteMetadataFields(field.value, false)
-				if len(children) > 0 && depth < 32 {
-					noteMetadataList(c, children, depth+1)
-				} else {
-					components.Text(c, noteMetadataScalar(field.value)).FillWidth().MinWidth(0).Padding(2, 14).FontSize(12).FixedLineHeight(18).Wrap().TextColor(c.Theme().Text)
-				}
-			})
+	colors := ui.ColorsOf(cx)
+	var children []core.Node
+	if strings.TrimSpace(summary) != "" {
+		children = append(children, core.Text{
+			Content: summary,
+			Style: core.Style{
+				Width:      core.Pct(100),
+				MinWidth:   core.Pt(0),
+				Padding:    core.Symmetric(8, 14),
+				FontSize:   14,
+				LineHeight: 21,
+			},
+			StyleFunc: ui.Colored(colors.Text),
 		})
 	}
+	if len(fields) > 0 {
+		children = append(children, core.View{
+			Style: core.Style{
+				Width:    core.Pct(100),
+				MinWidth: core.Pt(0),
+				Padding:  core.Symmetric(4, 0),
+			},
+			Children: noteMetadataList(cx, fields, 0),
+		})
+	}
+	return core.View{
+		TestID: "note-metadata",
+		Style: core.Style{
+			Width:        core.Pct(100),
+			MinWidth:     core.Pt(0),
+			CornerRadius: 8,
+			Overflow:     core.Hidden,
+			Background:   color,
+		},
+		Children: children,
+	}
+}
+
+func noteMetadataList(cx *core.Scope, fields []noteMetadataField, depth int) []core.Node {
+	colors := ui.ColorsOf(cx)
+	maxRunes := 0
+	for _, field := range fields {
+		for _, line := range strings.Split(field.label, "\n") {
+			if n := len([]rune(line)); n > maxRunes {
+				maxRunes = n
+			}
+		}
+	}
+	labelWidth := core.Points(max(72, min(220, maxRunes*8+28)))
+	rows := make([]core.Node, 0, len(fields))
+	for _, field := range fields {
+		var valueChildren []core.Node
+		children := noteMetadataFields(field.value, false)
+		if len(children) > 0 && depth < 32 {
+			valueChildren = noteMetadataList(cx, children, depth+1)
+		} else {
+			valueChildren = []core.Node{core.Text{
+				Content: noteMetadataScalar(field.value),
+				Style: core.Style{
+					Width:      core.Pct(100),
+					MinWidth:   core.Pt(0),
+					Padding:    core.Symmetric(2, 14),
+					FontSize:   12,
+					LineHeight: 18,
+				},
+				StyleFunc: ui.Colored(colors.Text),
+			}}
+		}
+		rows = append(rows, core.View{
+			Style: core.Style{
+				Direction:  core.Row,
+				Width:      core.Pct(100),
+				MinWidth:   core.Pt(0),
+				AlignItems: core.AlignStart,
+			},
+			Children: []core.Node{
+				core.Text{
+					Content: field.label,
+					Style: core.Style{
+						Width:      core.Pt(labelWidth),
+						FlexShrink: core.NoShrink,
+						Padding:    core.Symmetric(2, 14),
+						FontSize:   12,
+						FontWeight: ui.Medium,
+						LineHeight: 18,
+					},
+					StyleFunc: ui.Colored(colors.Muted),
+				},
+				core.View{
+					Style: core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						MinWidth:   core.Pt(0),
+					},
+					Children: valueChildren,
+				},
+			},
+		})
+	}
+	return rows
 }

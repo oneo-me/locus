@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/oneo-me/locus/resources"
 )
 
 func TestInstallPreservesExisting(t *testing.T) {
@@ -75,5 +77,23 @@ func TestInstallRejectsRedirectedParent(t *testing.T) {
 	entries, err := os.ReadDir(outside)
 	if err != nil || len(entries) != 0 {
 		t.Fatal("modified redirected directory")
+	}
+}
+
+func TestInstallFSWithEmbeddedSkill(t *testing.T) {
+	bundled, err := resources.LocusSkillFS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := InstallFS(root, bundled); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, ".agents/skills/locus/SKILL.md"))
+	if err != nil || len(got) == 0 {
+		t.Fatalf("embedded skill missing: %v", err)
+	}
+	if err := InstallFS(root, bundled); err == nil {
+		t.Fatal("existing skill replaced by InstallFS")
 	}
 }

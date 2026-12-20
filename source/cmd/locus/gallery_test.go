@@ -2,13 +2,24 @@ package main
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/onevra/source/theme"
 )
+
+func hasText(app *nsgotest.App, want string) bool {
+	for _, text := range app.Texts() {
+		if text == want || strings.Contains(text, want) {
+			return true
+		}
+	}
+	return false
+}
 
 func TestGallerySyntax(t *testing.T) {
 	for _, body := range []string{
@@ -51,49 +62,64 @@ func TestGalleryFenceDiscovery(t *testing.T) {
 }
 
 func TestGalleryPreview(t *testing.T) {
-	bitmap, err := ui.DecodeBitmap(iconPNG(t, 320, 180))
+	bitmap, _, err := decodeGalleryImage(iconPNG(t, 320, 180), 320*180, imageMaxPixels)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, dark := range []bool{false, true} {
-		a := &application{cfg: preferences.Default(), images: map[string]*ui.Bitmap{"assets/one.png": bitmap}}
+		a := &application{
+			cfg:    preferences.Default(),
+			images: map[string]*decodedBitmap{"assets/one.png": bitmap},
+		}
 		a.cfg.Language = "english"
 		body := "```gallery\n![One](one.png)\n![Missing](missing.png)\n```"
 		a.galleries, _ = markdownResources(body)
-		opts := markdown.Options{Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"gallery": a.renderGallery}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Palette(dark))
-			markdown.View(c, body, &opts).FillWidth()
-			a.galleryDialog(c)
-		}, 420, 600)
-		if !tt.HasText("Missing\nImage unavailable") {
-			t.Fatal("missing image fallback absent")
+		doc := parseLocusMarkdown(body)
+
+		app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+			a.ensureScope(cx)
+			if dark {
+				cx.SetAppearance(core.AppearanceDark)
+			} else {
+				cx.SetAppearance(core.AppearanceLight)
+			}
+			return core.View{
+				Style: ui.FillRest,
+				Children: []core.Node{
+					ui.TextView{
+						Document:     doc,
+						RenderCustom: a.renderCustomBlock,
+					},
+					a.galleryDialog(cx),
+				},
+			}
+		}, nsgotest.Size(420, 600))
+
+		if !hasText(app, "Missing\nImage unavailable") {
+			t.Fatalf("missing image fallback absent: %v", app.Texts())
 		}
-		if err := tt.Click("One"); err != nil {
-			t.Fatal(err)
-		}
+		app.Press("label:One")
 		if !a.galleryPreviewOpen {
 			t.Fatal("preview did not open")
 		}
-		tt.Frame()
-		if close, ok := tt.Find("Close"); !ok || close.X < 300 || close.Y > 80 {
-			t.Fatalf("close control is not in the window's top-right: %+v, %v", close, ok)
+		closeBtn := app.Find("id:gallery-close")
+		closeFrame := closeBtn.WindowFrame()
+		if closeFrame.Origin.X < 300 || closeFrame.Origin.Y > 80 {
+			t.Fatalf("close control is not in the window's top-right: %+v", closeFrame)
 		}
-		if err := tt.Click("Close"); err != nil {
-			t.Fatal(err)
-		}
+		app.Press("id:gallery-close")
 		if a.galleryPreviewOpen {
 			t.Fatal("preview did not close")
 		}
-		tt.Frame()
-		if err := tt.Click("One"); err != nil {
-			t.Fatal(err)
+		app.Press("label:One")
+		if !a.galleryPreviewOpen {
+			t.Fatal("preview did not reopen")
 		}
-		tt.Frame()
-		tt.Key(0, ui.KeyEscape)
+		app.Key("escape")
 		if a.galleryPreviewOpen {
 			t.Fatal("Escape did not close preview")
 		}
-
 	}
 }
+
+var _ = slices.Contains[[]string, string]

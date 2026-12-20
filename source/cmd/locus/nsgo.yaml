@@ -1,0 +1,29 @@
+name: Locus
+id: me.oneo.locus
+version: 0.2026.1
+
+icon:
+  apple: ../../assets/icon.icon
+  png: ../../assets/icon.png
+
+release:
+  github: oneo-me/locus
+
+updates:
+  channel: direct
+  key: "/E4qR9Doy3NIf2UiFMK/oPefv1AmFyxQYGVKXSes2I8="
+  automatic: true
+  automatic_downloads: false
+  interval: 24h
+  legacy_appcasts: false
+
+apple:
+  info:
+    LSMinimumSystemVersion: "13.0"
+
+dev:
+  target: native
+
+build:
+  output: ../../../dist
+  targets: [macos_arm64, macos_x64, windows_x64, windows_arm64, linux_x64, linux_arm64]

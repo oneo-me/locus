@@ -1,23 +1,35 @@
 package main
 
 import (
-	"github.com/egoist/mygo"
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/oneo-me/locus/internal/library"
 )
 
 func (a *application) uploadIcon(note string) {
-	if a.choosing {
+	if a.choosing || a.cx == nil || a.cx.Disposed() {
 		return
 	}
 	a.choosing = true
+	a.invalidate()
 	root := a.model.Root
-	parent, title := a.shell.Window(), a.text("Upload icon")
-	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}}})
-		changed := false
-		if err == nil && len(paths) == 1 {
-			var data []byte
-			data, err = library.PrepareIcon(paths[0])
+	title := a.msg().UploadIcon()
+	a.cx.PickFiles(core.PickFilesOptions{
+		Title:     title,
+		TypesName: "PNG",
+		Types:     []string{".png"},
+	}, func(files []core.File, err error) {
+		if err != nil || len(files) != 1 || files[0].Path == "" {
+			a.choosing = false
+			if err != nil {
+				a.errorNotice(a.msg().IconUploadFailed() + ": " + err.Error())
+			}
+			a.invalidate()
+			return
+		}
+		filePath := files[0].Path
+		go func() {
+			changed := false
+			data, err := library.PrepareIcon(filePath)
 			if err == nil {
 				var lib *library.Library
 				lib, err = library.Open(root)
@@ -27,18 +39,20 @@ func (a *application) uploadIcon(note string) {
 					changed = err == nil
 				}
 			}
-		}
-		a.post(func() {
-			a.choosing = false
-			if a.model.Root != root {
-				return
-			}
-			if err != nil {
-				a.errorNotice(a.text("Icon upload failed") + ": " + err.Error())
-			} else if changed {
-				a.successNotice(a.text("Icon updated"))
-				a.model.Refresh()
-			}
-		})
-	}()
+			a.post(func() {
+				a.choosing = false
+				if a.model.Root != root {
+					a.invalidate()
+					return
+				}
+				if err != nil {
+					a.errorNotice(a.msg().IconUploadFailed() + ": " + err.Error())
+				} else if changed {
+					a.successNotice(a.msg().IconUpdated())
+					a.model.Refresh()
+				}
+				a.invalidate()
+			})
+		}()
+	})
 }

@@ -1,13 +1,14 @@
 package main
 
 import (
-	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/library"
 	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/onevra/source/components/graph"
+	locusui "github.com/oneo-me/locus/internal/ui"
 )
 
 func graphFixture() *application {
@@ -76,7 +77,7 @@ func TestGraphDataShowsAttachmentsWhenEnabled(t *testing.T) {
 	if len(data.Nodes) != 5 {
 		t.Fatalf("nodes = %d, want 5", len(data.Nodes))
 	}
-	byID := map[string]graph.Node{}
+	byID := map[string]locusui.GraphNode{}
 	for _, node := range data.Nodes {
 		byID[node.ID] = node
 	}
@@ -109,31 +110,25 @@ func TestGraphDataShowsAttachmentsWhenEnabled(t *testing.T) {
 func TestGraphOverlayTogglesAttachments(t *testing.T) {
 	a := graphFixture()
 	a.graphOpen = true
-	tt := ui.NewTester(a.graphDialog, 900, 700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	if tt.HasText("Double-click a note to open it.") {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return core.View{
+			Style:    ui.FillRest,
+			Children: []core.Node{a.graphDialog(cx)},
+		}
+	}, nsgotest.Size(900, 700))
+
+	if hasText(app, "Double-click a note to open it.") {
 		t.Fatal("the double-click hint should be removed")
 	}
-	close, ok := tt.Find("Close")
-	if !ok {
-		t.Fatal("graph overlay is missing its close control")
+	closeBtn := app.Find("id:graph-close")
+	closeFrame := closeBtn.WindowFrame()
+	if closeFrame.Origin.X < 600 || closeFrame.Origin.Y > 160 {
+		t.Fatalf("close control is not in the window's top-right: %+v", closeFrame)
 	}
-	if close.X < 600 || close.Y > 160 {
-		t.Fatalf("close control is not in the window's top-right: %+v", close)
-	}
-	if _, ok := tt.Find("Relation graph options"); !ok {
-		t.Fatal("graph overlay is missing its options menu")
-	}
-	if err := tt.Click("Relation graph options"); err != nil {
-		t.Fatal(err)
-	}
-	if got := tt.Menu(); !slices.Equal(got, []string{"Show attachments"}) {
-		t.Fatalf("menu = %v, want [Show attachments]", got)
-	}
-	if err := tt.ChooseMenuItem("Show attachments"); err != nil {
-		t.Fatal(err)
-	}
+	app.Find("id:graph-options")
+	app.Press("id:graph-options")
+	app.Press("id:graph-show-attachments")
 	if !a.state.GraphAttachments {
 		t.Fatal("choosing Show attachments did not enable attachments")
 	}
@@ -141,11 +136,11 @@ func TestGraphOverlayTogglesAttachments(t *testing.T) {
 
 func TestGraphUsesFixedDarkPalette(t *testing.T) {
 	palette := graphDarkPalette()
-	dark := graph.DefaultPalette(true)
-	if palette.Node != dark.Node || palette.NodeLabel != dark.NodeLabel {
+	dark := locusui.DefaultGraphPalette(true)
+	if palette.NodeFill != dark.NodeFill || palette.Label != dark.Label {
 		t.Fatalf("palette = %+v, want dark defaults", *palette)
 	}
-	if palette.Background != (ui.Color{}) {
+	if palette.Background != core.Transparent {
 		t.Fatalf("graph background = %+v, want transparent", palette.Background)
 	}
 	for count := 1; count <= 24; count++ {
@@ -162,54 +157,57 @@ func TestGraphUsesFixedDarkPalette(t *testing.T) {
 
 func TestGraphToolbarTogglesPage(t *testing.T) {
 	a := graphFixture()
-	tt := ui.NewTester(func(c *ui.Context) { ui.Toolbar(c, func() { a.toolbar(c) }).FillWidth() }, 252, 48)
-	if _, ok := tt.Find("Relation graph"); !ok {
-		t.Fatal("missing relation graph toolbar entry")
-	}
-	if err := tt.Click("Relation graph"); err != nil {
-		t.Fatal(err)
-	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return core.View{
+			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Width: core.Pct(100), Gap: 4, Padding: core.All(8)},
+			Children: a.toolbar(cx),
+		}
+	}, nsgotest.Size(252, 48))
+
+	app.Find("id:toolbar-graph")
+	app.Press("id:toolbar-graph")
 	if !a.graphOpen {
 		t.Fatal("toolbar entry did not open the graph")
 	}
-	if err := tt.Click("Relation graph"); err != nil {
-		t.Fatal(err)
-	}
+	app.Press("id:toolbar-graph")
 	if a.graphOpen {
 		t.Fatal("second activation did not close the graph")
 	}
 
-	a.model.Root = ""
-	tt = ui.NewTester(func(c *ui.Context) { ui.Toolbar(c, func() { a.toolbar(c) }).FillWidth() }, 252, 48)
-	if err := tt.Click("Relation graph"); err != nil {
-		t.Logf("disabled entry is not interactive: %v", err)
-	}
-	if a.graphOpen {
-		t.Fatal("disabled graph entry opened the page")
+	app.Post(func() {
+		a.model.Root = ""
+		a.invalidate()
+	})
+	app.Settle()
+	if !app.Find("id:toolbar-graph").Props.Disabled {
+		t.Fatal("graph toolbar entry should be disabled without a library")
 	}
 }
 
 func TestGraphDialogRendersAndOpensNotes(t *testing.T) {
 	a := graphFixture()
 	a.graphOpen = true
-	tt := ui.NewTester(a.graphDialog, 900, 700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	canvas, ok := tt.Find("Relation graph")
-	if !ok {
-		t.Fatal("graph dialog is missing its accessible label")
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return core.View{
+			Style:    ui.FillRest,
+			Children: []core.Node{a.graphDialog(cx)},
+		}
+	}, nsgotest.Size(900, 700))
+
+	view := app.Find("id:graph-view")
+	if view.Frame.Size.Width < 880 || view.Frame.Size.Height < 680 {
+		t.Fatalf("graph does not fill the window: %+v", view.Frame)
 	}
-	if canvas.W < 880 || canvas.H < 680 {
-		t.Fatalf("graph does not fill the window: %+v", canvas)
-	}
-	if _, ok := tt.Find("Close"); !ok {
-		t.Fatal("graph dialog is missing its close control")
-	}
-	a.openGraphNote("guide/setup")
+	app.Find("id:graph-close")
+	app.Post(func() { a.openGraphNote("guide/setup") })
+	app.Settle()
 	if a.graphOpen || a.model.Selected != "guide/setup" {
 		t.Fatalf("opening a node: open=%v selected=%q", a.graphOpen, a.model.Selected)
 	}
-	a.openGraphNote("missing")
+	app.Post(func() { a.openGraphNote("missing") })
+	app.Settle()
 	if a.graphOpen || a.model.Selected != "guide/setup" {
 		t.Fatal("an unknown node should be ignored")
 	}
@@ -218,10 +216,11 @@ func TestGraphDialogRendersAndOpensNotes(t *testing.T) {
 func TestGraphCommandEntry(t *testing.T) {
 	a := graphFixture()
 	a.commandsOpen = true
-	tt := ui.NewTester(a.content, 900, 700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	if !tt.HasText("Relation graph") {
-		t.Fatal("command palette is missing the relation graph entry")
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return a.root(cx)
+	}, nsgotest.Size(900, 700))
+	if !hasText(app, "Relation graph") {
+		t.Fatalf("command palette is missing the relation graph entry: %v", app.Texts())
 	}
 }

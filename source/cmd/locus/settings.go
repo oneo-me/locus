@@ -1,175 +1,347 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/locus/internal/preferences"
 	"github.com/oneo-me/locus/internal/skills"
-	launch "github.com/oneo-me/locus/internal/terminal"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
-	"github.com/oneo-me/onevra/source/shells/sidebar"
+	"github.com/oneo-me/locus/resources"
 )
 
-func (a *application) selectSetting(c *ui.Context, label string, value *string, options []string) {
-	control := components.Select(c, value)
-	control.Trigger.Label(a.text(label)).Width(c.Theme().Space(40)).Shrink(0).Children(func() { components.Text(c, a.text(*value)).SingleLine() })
-	control.Popup(func(ui.Element) {
-		for _, option := range options {
-			control.Item(option).Label(a.text(option)).Children(func() { components.Text(c, a.text(option)).SingleLine() })
+func (a *application) selectSetting(label string, value *string, options []string, onChanged func(), testID string) core.Node {
+	opts := make([]ui.Option[string], len(options))
+	for i, opt := range options {
+		opt := opt
+		opts[i] = ui.Option[string]{
+			Value: opt,
+			Label: a.optionLabel(opt),
 		}
-	})
-	if control.Trigger.Changed() {
-		a.saveConfig()
-		a.installMenu()
-		a.syncCanvasTheme()
+	}
+	return ui.Select[string]{
+		TestID:  testID,
+		Label:   label,
+		Options: opts,
+		Value:   func() string { a.track(); return *value },
+		Style:   core.Style{Width: core.Pt(168)},
+		OnChange: func(v string) {
+			if *value == v {
+				return
+			}
+			*value = v
+			a.saveConfig()
+			a.installMenu()
+			a.syncCanvasTheme()
+			if onChanged != nil {
+				onChanged()
+			}
+			a.invalidate()
+		},
 	}
 }
 
-func (a *application) languageSetting(c *ui.Context) {
-	control := components.Select(c, &a.cfg.Language)
-	control.Trigger.Label(a.text("Language")).Width(c.Theme().Space(40)).Shrink(0).Children(func() {
-		components.Text(c, a.languageLabel(a.cfg.Language)).SingleLine()
-	})
-	control.Popup(func(ui.Element) {
-		for _, option := range languageOptions {
-			control.Item(option).Label(a.languageLabel(option)).Children(func() {
-				components.Text(c, a.languageLabel(option)).SingleLine()
-			})
+func (a *application) languageSetting() core.Node {
+	opts := make([]ui.Option[string], len(languageOptions))
+	for i, opt := range languageOptions {
+		opts[i] = ui.Option[string]{
+			Value: opt,
+			Label: a.languageLabel(opt),
 		}
-	})
-	if control.Trigger.Changed() {
-		a.saveConfig()
-		a.installMenu()
-		a.syncCanvasTheme()
+	}
+	return ui.Select[string]{
+		TestID:  "setting-language",
+		Label:   a.msg().Language(),
+		Options: opts,
+		Value:   func() string { a.track(); return a.cfg.Language },
+		Style:   core.Style{Width: core.Pt(168)},
+		OnChange: func(v string) {
+			if a.cfg.Language == v {
+				return
+			}
+			a.cfg.Language = v
+			a.saveConfig()
+			a.installMenu()
+			a.syncCanvasTheme()
+			a.invalidate()
+		},
 	}
 }
-func (a *application) settingsDialog(c *ui.Context) {
-	if !a.settingsOpen {
-		return
+
+func (a *application) settingsDialog(cx *core.Scope) core.Node {
+	return ui.SettingsDialog{
+		TestID: "settings-dialog",
+		Label:  a.msg().Settings(),
+		Inset:  ui.ShellHeaderHeight(cx),
+		Open: func() bool {
+			a.track()
+			return a.settingsOpen
+		},
+		OnOpenChange: func(open bool, _ base.Reason) {
+			a.settingsOpen = open
+			a.invalidate()
+		},
+		Content: func(narrow func() bool) core.Node {
+			return a.settings(cx, narrow)
+		},
 	}
-	w, h := c.Size()
-	inset := sidebar.HeaderHeight(c)
-	width := min(c.Theme().Space(195), w-2*inset)
-	components.Dialog(c, &a.settingsOpen, components.DialogOptions{Label: a.text("Settings"), Inset: inset}, func(panel ui.Element) {
-		panel.Width(width).Height(min(c.Theme().Space(145), h-2*inset)).Padding(0).Gap(0).Clip()
-		a.settings(c, width < c.Theme().Space(170))
+}
+
+func (a *application) settings(cx *core.Scope, narrow func() bool) core.Node {
+	a.ensureSettingsSignals(cx)
+	key := core.NewMemo(cx, func() string {
+		a.track()
+		m := a.msg()
+		var ver, notes string
+		if a.updates.found != nil {
+			ver, notes = a.updates.found.Version, a.updates.found.Notes
+		}
+		return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%d",
+			m.Settings(), a.cfg.Language, a.model.Root,
+			a.updates.phase, a.updates.err, ver, notes, a.state.UpdateChecked.UnixNano())
+	})
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		key.Get()
+		var node core.Node
+		cx.Untrack(func() {
+			node = a.buildSettings(cx, narrow)
+		})
+		return node
 	})
 }
 
-func (a *application) settings(c *ui.Context, narrow bool) {
-	item := func(id, title string, build func(*ui.Context)) components.SettingsItem {
-		return components.SettingsItem{ID: id, Title: a.text(title), Build: build}
+func (a *application) buildSettings(cx *core.Scope, narrow func() bool) core.Node {
+	m := a.msg()
+	colors := ui.ColorsOf(cx)
+	item := func(id, title string, control core.Node) ui.SettingsItem {
+		return ui.SettingsItem{ID: id, Title: title, Control: control}
 	}
-	categories := []components.SettingsCategory{
-		{ID: "general", Section: a.text("Application"), Icon: lucide.Settings(), Title: a.text("General"), Groups: []components.SettingsGroup{{ID: "library", Items: []components.SettingsItem{
-			{ID: "library", Title: a.text("Library"), Description: a.libraryDescription(), Build: func(c *ui.Context) {
-				components.Button(c, a.text("Select library"), components.ButtonSecondary).Shrink(0).Disabled(a.choosing).OnClick(a.chooseLibrary)
+	categories := []ui.SettingsCategory{
+		{
+			ID:      "general",
+			Section: m.Application(),
+			Icon:    lucide.Settings,
+			Title:   m.General(),
+			Groups: []ui.SettingsGroup{{
+				ID: "library",
+				Items: []ui.SettingsItem{
+					{
+						ID:          "library",
+						Title:       m.Library(),
+						Description: a.libraryDescription(),
+						Control: ui.Button{
+							Text:     m.SelectLibrary(),
+							Variant:  ui.ButtonSecondary,
+							Disabled: func() bool { a.track(); return a.choosing },
+							OnPress:  a.chooseLibrary,
+						},
+					},
+					item("editor", m.Editor(), a.selectSetting(m.Editor(), &a.cfg.Editor, []string{"system", "visual-studio-code"}, nil, "setting-editor")),
+					item("export", m.ExportDirectory(), ui.Input{
+						TestID:      "setting-export",
+						Label:       m.ExportDirectory(),
+						Placeholder: "~/Downloads",
+						Value:       func() string { a.track(); return a.cfg.Export },
+						Style:       core.Style{Width: core.Pt(192)},
+						OnChange: func(v string) {
+							if a.cfg.Export != v {
+								a.cfg.Export = v
+								a.saveConfig()
+							}
+						},
+					}),
+				},
 			}},
-			item("editor", "Editor", func(c *ui.Context) {
-				a.selectSetting(c, "Editor", &a.cfg.Editor, []string{"system", "visual-studio-code"})
-			}),
-			item("export", "Export directory", func(c *ui.Context) {
-				if components.TextBox(c, &a.cfg.Export, components.TextBoxOptions{}).Label(a.text("Export directory")).Width(c.Theme().Space(48)).Shrink(0).Placeholder("~/Downloads").Changed() {
-					a.saveConfig()
-				}
-			}),
-		}}}},
-		{ID: "appearance", Section: a.text("Application"), Icon: lucide.Palette(), Title: a.text("Appearance"), Groups: []components.SettingsGroup{{ID: "appearance", Items: []components.SettingsItem{
-			item("theme", "Theme", func(c *ui.Context) { a.selectSetting(c, "Theme", &a.cfg.Theme, []string{"system", "light", "dark"}) }),
-			item("language", "Language", func(c *ui.Context) { a.languageSetting(c) }),
-		}}}},
-		{ID: "agents", Section: a.text("Integrations"), Icon: lucide.Bot(), Title: a.text("Agents"), Groups: []components.SettingsGroup{{ID: "terminal", Items: []components.SettingsItem{
-			item("shell", "Shell", func(c *ui.Context) {
-				before := a.cfg.Shell
-				a.selectSetting(c, "Shell", &a.cfg.Shell, launch.Shells())
-				if before != a.cfg.Shell {
-					a.terminalPreferencesChanged = true
-				}
-			}),
-			item("agent", "Agent", func(c *ui.Context) {
-				before := a.cfg.Agent
-				a.selectSetting(c, "Agent", &a.cfg.Agent, append([]string{"none"}, launch.Agents()...))
-				if before != a.cfg.Agent {
-					a.terminalPreferencesChanged = true
-				}
-			}),
-			item("library-skill", "Install authoring skill", func(c *ui.Context) {
-				components.Button(c, a.text("Install in library"), components.ButtonSecondary).Disabled(a.model.Root == "").OnClick(func() { a.installSkill(a.model.Root) })
-			}),
-			item("global-skill", "Install authoring skill globally", func(c *ui.Context) {
-				components.Button(c, a.text("Install globally"), components.ButtonSecondary).OnClick(func() {
-					home, err := os.UserHomeDir()
-					if err != nil {
-						a.errorNotice(err.Error())
-					} else {
-						a.installSkill(home)
-					}
-				})
-			}),
-		}}}},
-		{ID: "mcp", Section: a.text("Integrations"), Icon: lucide.Radio(), Title: "MCP", Groups: []components.SettingsGroup{{ID: "connection", Items: []components.SettingsItem{
-			item("enable", "Enable read-only discovery", func(c *ui.Context) {
-				if components.Switch(c, &a.cfg.MCP, a.text("Enable read-only discovery"), components.SwitchOptions{HideLabel: true}).Changed() {
-					a.saveConfig()
-					a.restartMCP()
-				}
-			}),
-			item("port", "Port", func(c *ui.Context) {
-				port := float64(a.cfg.Port)
-				field := components.NumberInput(c, &port, 1, 65535, 1).Label(a.text("Port")).Width(c.Theme().Space(40)).Shrink(0)
-				if field.Changed() {
-					a.cfg.Port = int(port)
-					a.saveConfig()
-				}
-			}),
-			item("apply", "Apply connection", func(c *ui.Context) {
-				components.Button(c, a.text("Apply connection"), components.ButtonSecondary).OnClick(a.restartMCP)
-			}),
-			item("status", "Status", func(c *ui.Context) {
-				status := a.text("Stopped")
-				if a.service != nil {
-					status = a.service.Address + "/mcp"
-				}
-				if a.mcpError != "" {
-					status = a.mcpError
-				}
-				components.Text(c, status).Width(c.Theme().Space(48)).Shrink(0).Wrap()
-			}),
-		}}}},
-	}
-	// About closes the Application section, before the integrations.
-	categories = append(categories[:2], append([]components.SettingsCategory{a.aboutCategory()}, categories[2:]...)...)
-	ui.Column(c).Fill().MinHeight(0).Children(func() {
-		components.Settings(c, &a.settingState, categories, components.SettingsOptions{
-			Title: a.text("Settings"), Narrow: narrow,
-			SearchLabel: a.text("Search settings"), SearchPlaceholder: a.text("Search settings…"),
-			CategoryLabel: a.text("Settings category"), ResultsTitle: a.text("Search results"), EmptyText: a.text("No matching settings."),
-			HeaderActions: func(c *ui.Context) {
-				sidebar.IconButton(c, lucide.X(), a.text("Close settings")).OnClick(a.toggleSettings)
+		},
+		{
+			ID:      "appearance",
+			Section: m.Application(),
+			Icon:    lucide.Palette,
+			Title:   m.Appearance(),
+			Groups: []ui.SettingsGroup{{
+				ID: "appearance",
+				Items: []ui.SettingsItem{
+					item("theme", m.Theme(), a.selectSetting(m.Theme(), &a.cfg.Theme, []string{"system", "light", "dark"}, nil, "setting-theme")),
+					item("language", m.Language(), a.languageSetting()),
+				},
+			}},
+		},
+		a.aboutCategory(cx),
+		{
+			ID:      "agents",
+			Section: m.Integrations(),
+			Icon:    lucide.Bot,
+			Title:   m.Agents(),
+			Groups: []ui.SettingsGroup{
+				{
+					ID: "builtin-agent",
+					Items: []ui.SettingsItem{
+						item("agent-api-url", m.ApiURL(), ui.Input{
+							TestID:      "setting-agent-url",
+							Label:       m.ApiURL(),
+							Placeholder: preferences.DefaultAgentBaseURL,
+							Value:       func() string { a.track(); return a.cfg.Agent.BaseURL },
+							Style:       core.Style{Width: core.Pt(220)},
+							OnChange: func(v string) {
+								if a.cfg.Agent.BaseURL != v {
+									a.cfg.Agent.BaseURL = v
+									a.saveConfig()
+									a.syncAgentConfig()
+								}
+							},
+						}),
+						item("agent-api-key", m.ApiKey(), ui.Input{
+							TestID:      "setting-agent-key",
+							Label:       m.ApiKey(),
+							Placeholder: "sk-…",
+							Masked:      true,
+							Value:       func() string { a.track(); return a.cfg.Agent.APIKey },
+							Style:       core.Style{Width: core.Pt(220)},
+							OnChange: func(v string) {
+								if a.cfg.Agent.APIKey != v {
+									a.cfg.Agent.APIKey = v
+									a.saveConfig()
+									a.syncAgentConfig()
+								}
+							},
+						}),
+						item("agent-model", m.Model(), ui.Input{
+							TestID:      "setting-agent-model",
+							Label:       m.Model(),
+							Placeholder: "gpt-4.1-mini",
+							Value:       func() string { a.track(); return a.cfg.Agent.Model },
+							Style:       core.Style{Width: core.Pt(220)},
+							OnChange: func(v string) {
+								if a.cfg.Agent.Model != v {
+									a.cfg.Agent.Model = v
+									a.saveConfig()
+									a.syncAgentConfig()
+								}
+							},
+						}),
+					},
+				},
+				{
+					ID: "skills",
+					Items: []ui.SettingsItem{
+						item("library-skill", m.InstallAuthoringSkill(), ui.Button{
+							Text:     m.InstallInLibrary(),
+							Variant:  ui.ButtonSecondary,
+							Disabled: func() bool { a.track(); return a.model.Root == "" },
+							OnPress:  func() { a.installSkill(a.model.Root) },
+						}),
+						item("global-skill", m.InstallAuthoringSkillGlobally(), ui.Button{
+							Text:    m.InstallGlobally(),
+							Variant: ui.ButtonSecondary,
+							OnPress: func() {
+								home, err := os.UserHomeDir()
+								if err != nil {
+									a.errorNotice(err.Error())
+								} else {
+									a.installSkill(home)
+								}
+							},
+						}),
+					},
+				},
 			},
-		}).Grow(1).MinHeight(0)
-	})
+		},
+		{
+			ID:      "mcp",
+			Section: m.Integrations(),
+			Icon:    lucide.Radio,
+			Title:   "MCP",
+			Groups: []ui.SettingsGroup{{
+				ID: "connection",
+				Items: []ui.SettingsItem{
+					item("enable", m.EnableReadOnlyDiscovery(), ui.Switch{
+						TestID:  "setting-mcp-enable",
+						Label:   m.EnableReadOnlyDiscovery(),
+						Checked: func() bool { a.track(); return a.cfg.MCP },
+						OnChange: func(on bool) {
+							a.cfg.MCP = on
+							a.saveConfig()
+							a.restartMCP()
+							a.invalidate()
+						},
+					}),
+					item("port", m.Port(), ui.NumberInput{
+						TestID: "setting-mcp-port",
+						Label:  m.Port(),
+						Min:    1,
+						Max:    65535,
+						Step:   1,
+						Value:  func() float64 { a.track(); return float64(a.cfg.Port) },
+						Style:  core.Style{Width: core.Pt(168)},
+						OnChange: func(v float64) {
+							if port := int(v); a.cfg.Port != port {
+								a.cfg.Port = port
+								a.saveConfig()
+							}
+						},
+					}),
+					item("apply", m.ApplyConnection(), ui.Button{
+						Text:    m.ApplyConnection(),
+						Variant: ui.ButtonSecondary,
+						OnPress: a.restartMCP,
+					}),
+					item("status", m.Status(), core.Text{
+						ContentFunc: func() string {
+							a.track()
+							status := a.msg().Stopped()
+							if a.service != nil {
+								status = a.service.Address + "/mcp"
+							}
+							if a.mcpError != "" {
+								status = a.mcpError
+							}
+							return status
+						},
+						Style:     ui.TypeBody.Merge(core.Style{Width: core.Pt(192)}),
+						StyleFunc: ui.Colored(colors.Muted),
+					}),
+				},
+			}},
+		},
+	}
+
+	return ui.Settings{
+		TestID:            "settings-view",
+		Categories:        categories,
+		Category:          a.settingsCategory,
+		Query:             a.settingsQuery,
+		Narrow:            narrow,
+		Title:             m.Settings(),
+		SearchLabel:       m.SearchSettings(),
+		SearchPlaceholder: m.SearchSettingsPlaceholder(),
+		ResultsTitle:      m.SearchResults(),
+		EmptyText:         m.NoMatchingSettings(),
+		CloseLabel:        m.CloseSettings(),
+		OnClose:           a.toggleSettings,
+	}
 }
+
 func (a *application) libraryDescription() string {
 	if a.model.Root == "" {
-		return a.text("Choose a library")
+		return a.msg().ChooseALibrary()
 	}
 	return a.model.Root
 }
 
 func (a *application) installSkill(root string) {
 	go func() {
-		resources, err := mygo.App.Path(mygo.PathResources)
+		bundled, err := resources.LocusSkillFS()
 		if err == nil {
-			err = skills.Install(root, resources)
+			err = skills.InstallFS(root, bundled)
 		}
 		a.post(func() {
 			if err != nil {
 				a.errorNotice(err.Error())
 			} else {
-				a.successNotice(a.text("Skill installed"))
+				a.successNotice(a.msg().SkillInstalled())
 			}
 		})
 	}()

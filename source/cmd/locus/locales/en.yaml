@@ -1,199 +1,109 @@
-# Interface copy. Message IDs stay stable when English wording changes.
-locus.about:
-  other: "About"
-locus.agent:
-  other: "Agent"
-locus.agents:
-  other: "Agents"
-locus.appearance:
-  other: "Appearance"
-locus.application:
-  other: "Application"
-locus.apply_connection:
-  other: "Apply connection"
-locus.automatic_checks_description:
-  other: "Locus checks once a day and tells you when a new version is available."
-locus.back:
-  other: "Back"
-locus.check_for_updates:
-  other: "Check for Updates…"
-locus.check_for_updates_automatically:
-  other: "Check for updates automatically"
-locus.check_for_updates_button:
-  other: "Check for updates"
-locus.checking:
-  other: "Checking…"
-locus.checking_for_updates:
-  other: "Checking for updates…"
-locus.choose_a_library:
-  other: "Choose a library"
-locus.close:
-  other: "Close"
-locus.close_settings:
-  other: "Close settings"
-locus.copy_reference:
-  other: "Copy reference"
-locus.could_not_show_attachments:
-  other: "Could not show attachments"
-locus.dark:
-  other: "dark"
-locus.default:
-  other: "default"
-locus.development_build:
-  other: "Development build"
-locus.download_and_install:
-  other: "Download and install"
-locus.download_and_install_updates_automatically:
-  other: "Download and install updates automatically"
-locus.downloading_update:
-  other: "Downloading update…"
-locus.edit_note:
-  other: "Edit note"
-locus.editor:
-  other: "Editor"
-locus.enable_read_only_discovery:
-  other: "Enable read-only discovery"
-locus.export_canvas:
-  other: "Export canvas"
-locus.export_directory:
-  other: "Export directory"
-locus.exported:
-  other: "Exported"
-locus.file:
-  other: "File"
-locus.forward:
-  other: "Forward"
-locus.general:
-  other: "General"
-locus.icon_updated:
-  other: "Icon updated"
-locus.icon_upload_failed:
-  other: "Icon upload failed"
-locus.image_unavailable:
-  other: "Image unavailable"
-locus.include_at_least_one_image:
-  other: "Include at least one image in the gallery."
-locus.include_only_local_images:
-  other: "Include only local images with alt text in the gallery."
-locus.install_authoring_skill:
-  other: "Install authoring skill"
-locus.install_authoring_skill_globally:
-  other: "Install authoring skill globally"
-locus.install_globally:
-  other: "Install globally"
-locus.install_in_library:
-  other: "Install in library"
-locus.integrations:
-  other: "Integrations"
-locus.language:
-  other: "Language"
-locus.last_checked:
-  other: "Last checked"
-locus.library:
-  other: "Library"
-locus.light:
-  other: "light"
-locus.loading:
-  other: "Loading…"
-locus.modified_files:
-  other: "Modified files"
-locus.more_actions:
-  other: "More actions"
-locus.new_version:
-  other: "New version"
-locus.new_version_available:
-  other: "A new version is available."
-locus.no_matching_settings:
-  other: "No matching settings."
-locus.no_notes:
-  other: "No notes to show."
-locus.no_visible_notes:
-  other: "No visible notes. Notes use a directory containing index.md."
-locus.none:
-  other: "none"
-locus.not_checked_yet:
-  other: "Not checked yet"
-locus.open_a_markdown_library:
-  other: "Open a Markdown library to start reading."
-locus.open_agent:
-  other: "Open Agent"
-locus.open_directory:
-  other: "Open directory"
-locus.open_library:
-  other: "Open library"
-locus.port:
-  other: "Port"
-locus.refresh:
-  other: "Refresh"
-locus.relation_graph:
-  other: "Relation graph"
-locus.relation_graph_options:
-  other: "Relation graph options"
-locus.release_history:
-  other: "Release history"
-locus.release_notes:
-  other: "Release notes"
-locus.restart:
-  other: "Restart"
-locus.restart_to_finish_updating:
-  other: "Restart Locus to finish updating."
-locus.restart_to_update:
-  other: "Restart to update"
-locus.search_notes:
-  other: "Search notes"
-locus.search_results:
-  other: "Search results"
-locus.search_settings:
-  other: "Search settings"
-locus.search_settings_placeholder:
-  other: "Search settings…"
-locus.select_a_note:
-  other: "Select a note in the sidebar."
-locus.select_library:
-  other: "Select library"
-locus.settings:
-  other: "Settings"
-locus.settings_category:
-  other: "Settings category"
-locus.shell:
-  other: "Shell"
-locus.show_attachments:
-  other: "Show attachments"
-locus.skill_installed:
-  other: "Skill installed"
-locus.software_update:
-  other: "Software update"
-locus.status:
-  other: "Status"
-locus.stopped:
-  other: "Stopped"
-locus.system:
-  other: "system"
-locus.terminal:
-  other: "Terminal"
-locus.terminal_panel:
-  other: "Terminal panel"
-locus.theme:
-  other: "Theme"
-locus.this_build_does_not_update_itself:
-  other: "This build does not update itself."
-locus.up_to_date:
-  other: "Locus is up to date."
-locus.update_details:
-  other: "Details"
-locus.update_failed:
-  other: "Update failed"
-locus.updates:
-  other: "Updates"
-locus.updates_install_in_background:
-  other: "Updates found in the background install without asking and run at the next launch."
-locus.upload_icon:
-  other: "Upload icon"
-locus.use_only_assets_links:
-  other: "Use only assets/filename links with matching filenames."
-locus.version:
-  other: "Version"
-locus.view:
-  other: "View"
-locus.visual_studio_code:
-  other: "visual-studio-code"
+# Interface copy. Generated into catalog_gen.go by `go tool nsgo i18n`.
+about: "About"
+agent: "Agent"
+agentPanel: "Agent panel"
+agentPlaceholder: "Ask about your notes…"
+agents: "Agent"
+apiKey: "API key"
+apiURL: "API URL"
+appearance: "Appearance"
+application: "Application"
+applyConnection: "Apply connection"
+automaticChecksDescription: "Locus checks once a day and tells you when a new version is available."
+back: "Back"
+checkForUpdates: "Check for Updates…"
+checkForUpdatesAutomatically: "Check for updates automatically"
+checkForUpdatesButton: "Check for updates"
+checking: "Checking…"
+checkingForUpdates: "Checking for updates…"
+chooseALibrary: "Choose a library"
+close: "Close"
+closeSettings: "Close settings"
+configureAgent: "Configure an OpenAI-compatible API URL, API key, and model in Settings to start chatting."
+copyReference: "Copy reference"
+couldNotShowAttachments: "Could not show attachments"
+dark: "dark"
+developmentBuild: "Development build"
+downloadAndInstall: "Download and install"
+downloadAndInstallUpdatesAutomatically: "Download and install updates automatically"
+downloadingUpdate: "Downloading update…"
+editNote: "Edit note"
+editor: "Editor"
+enableReadOnlyDiscovery: "Enable read-only discovery"
+exportCanvas: "Export canvas"
+exportDirectory: "Export directory"
+exported: "Exported"
+file: "File"
+forward: "Forward"
+general: "General"
+iconUpdated: "Icon updated"
+iconUploadFailed: "Icon upload failed"
+imageUnavailable: "Image unavailable"
+includeAtLeastOneImage: "Include at least one image in the gallery."
+includeOnlyLocalImages: "Include only local images with alt text in the gallery."
+installAuthoringSkill: "Install authoring skill"
+installAuthoringSkillGlobally: "Install authoring skill globally"
+installGlobally: "Install globally"
+installInLibrary: "Install in library"
+integrations: "Integrations"
+jumpToLatest: "Jump to latest"
+language: "Language"
+lastChecked: "Last checked"
+library: "Library"
+light: "light"
+loading: "Loading…"
+model: "Model"
+modifiedFiles: "Modified files"
+moreActions: "More actions"
+newConversation: "New conversation"
+newVersion: "New version"
+newVersionAvailable: "A new version is available."
+noMatchingSettings: "No matching settings."
+noNotes: "No notes to show."
+noVisibleNotes: "No visible notes. Notes use a directory containing index.md."
+notCheckedYet: "Not checked yet"
+openAMarkdownLibrary: "Open a Markdown library to start reading."
+openAgentSettings: "Open Agent settings"
+openDirectory: "Open directory"
+openLibrary: "Open library"
+port: "Port"
+refresh: "Refresh"
+relationGraph: "Relation graph"
+relationGraphOptions: "Relation graph options"
+releaseHistory: "Release history"
+releaseNotes: "Release notes"
+restart: "Restart"
+restartToFinishUpdating: "Restart Locus to finish updating."
+restartToUpdate: "Restart to update"
+searchNotes: "Search notes"
+searchResults: "Search results"
+searchSettings: "Search settings"
+searchSettingsPlaceholder: "Search settings…"
+selectANote: "Select a note in the sidebar."
+selectLibrary: "Select library"
+send: "Send"
+settings: "Settings"
+settingsCategory: "Settings category"
+showAttachments: "Show attachments"
+skillInstalled: "Skill installed"
+softwareUpdate: "Software update"
+status: "Status"
+stop: "Stop"
+stopped: "Stopped"
+system: "system"
+theme: "Theme"
+thisBuildDoesNotUpdateItself: "This build does not update itself."
+thought: "Thought"
+toolActivity: "Tool"
+upToDate: "Locus is up to date."
+updateDetails: "Details"
+updateFailed: "Update failed"
+updates: "Updates"
+updatesInstallInBackground: "Updates found in the background install without asking and run at the next launch."
+uploadIcon: "Upload icon"
+useOnlyAssetsLinks: "Use only assets/filename links with matching filenames."
+version: "Version"
+view: "View"
+visualStudioCode: "visual-studio-code"
+worked: "Worked"
+working: "Working…"
