@@ -1,199 +1,109 @@
-# Interface copy. Message IDs stay stable when English wording changes.
-locus.about:
-  other: "情報"
-locus.agent:
-  other: "Agent"
-locus.agents:
-  other: "Agent"
-locus.appearance:
-  other: "外観"
-locus.application:
-  other: "アプリケーション"
-locus.apply_connection:
-  other: "接続を適用"
-locus.automatic_checks_description:
-  other: "Locus は 1 日に 1 回確認し、新しいバージョンがあればお知らせします。"
-locus.back:
-  other: "戻る"
-locus.check_for_updates:
-  other: "アップデートを確認…"
-locus.check_for_updates_automatically:
-  other: "アップデートを自動的に確認"
-locus.check_for_updates_button:
-  other: "アップデートを確認"
-locus.checking:
-  other: "確認中…"
-locus.checking_for_updates:
-  other: "アップデートを確認中…"
-locus.choose_a_library:
-  other: "ノートライブラリを選択"
-locus.close:
-  other: "閉じる"
-locus.close_settings:
-  other: "設定を閉じる"
-locus.copy_reference:
-  other: "参照をコピー"
-locus.could_not_show_attachments:
-  other: "添付ファイルを表示できません"
-locus.dark:
-  other: "ダーク"
-locus.default:
-  other: "デフォルト"
-locus.development_build:
-  other: "開発ビルド"
-locus.download_and_install:
-  other: "ダウンロードしてインストール"
-locus.download_and_install_updates_automatically:
-  other: "アップデートを自動的にダウンロードしてインストール"
-locus.downloading_update:
-  other: "アップデートをダウンロード中…"
-locus.edit_note:
-  other: "ノートを編集"
-locus.editor:
-  other: "エディタ"
-locus.enable_read_only_discovery:
-  other: "読み取り専用の検出を有効にする"
-locus.export_canvas:
-  other: "キャンバスを書き出す"
-locus.export_directory:
-  other: "書き出しフォルダ"
-locus.exported:
-  other: "書き出し済み"
-locus.file:
-  other: "ファイル"
-locus.forward:
-  other: "進む"
-locus.general:
-  other: "一般"
-locus.icon_updated:
-  other: "アイコンを更新しました"
-locus.icon_upload_failed:
-  other: "アイコンをアップロードできませんでした"
-locus.image_unavailable:
-  other: "画像を表示できません"
-locus.include_at_least_one_image:
-  other: "ギャラリーに画像を 1 枚以上追加してください。"
-locus.include_only_local_images:
-  other: "ギャラリーには代替テキスト付きのローカル画像だけを含めてください。"
-locus.install_authoring_skill:
-  other: "作成スキルをインストール"
-locus.install_authoring_skill_globally:
-  other: "作成スキルをグローバルにインストール"
-locus.install_globally:
-  other: "グローバルにインストール"
-locus.install_in_library:
-  other: "ライブラリにインストール"
-locus.integrations:
-  other: "連携"
-locus.language:
-  other: "言語"
-locus.last_checked:
-  other: "最終確認"
-locus.library:
-  other: "ライブラリ"
-locus.light:
-  other: "ライト"
-locus.loading:
-  other: "読み込み中…"
-locus.modified_files:
-  other: "変更されたファイル"
-locus.more_actions:
-  other: "その他の操作"
-locus.new_version:
-  other: "新しいバージョン"
-locus.new_version_available:
-  other: "新しいバージョンがあります。"
-locus.no_matching_settings:
-  other: "一致する設定はありません。"
-locus.no_notes:
-  other: "表示できるノートがありません。"
-locus.no_visible_notes:
-  other: "表示できるノートがありません。ノートは index.md を含むディレクトリです。"
-locus.none:
-  other: "なし（Shell のみ）"
-locus.not_checked_yet:
-  other: "未確認"
-locus.open_a_markdown_library:
-  other: "Markdown ライブラリを開いて読み始めます。"
-locus.open_agent:
-  other: "Agent を開く"
-locus.open_directory:
-  other: "フォルダを開く"
-locus.open_library:
-  other: "ライブラリを開く"
-locus.port:
-  other: "ポート"
-locus.refresh:
-  other: "再読み込み"
-locus.relation_graph:
-  other: "関係グラフ"
-locus.relation_graph_options:
-  other: "関係グラフのオプション"
-locus.release_history:
-  other: "リリース履歴"
-locus.release_notes:
-  other: "リリースノート"
-locus.restart:
-  other: "再起動"
-locus.restart_to_finish_updating:
-  other: "Locus を再起動するとアップデートが完了します。"
-locus.restart_to_update:
-  other: "再起動してアップデート"
-locus.search_notes:
-  other: "ノートを検索"
-locus.search_results:
-  other: "検索結果"
-locus.search_settings:
-  other: "設定を検索"
-locus.search_settings_placeholder:
-  other: "設定を検索…"
-locus.select_a_note:
-  other: "サイドバーでノートを選択してください。"
-locus.select_library:
-  other: "ライブラリを選択"
-locus.settings:
-  other: "設定"
-locus.settings_category:
-  other: "設定カテゴリ"
-locus.shell:
-  other: "Shell"
-locus.show_attachments:
-  other: "添付ファイルを表示"
-locus.skill_installed:
-  other: "スキルをインストールしました"
-locus.software_update:
-  other: "ソフトウェアアップデート"
-locus.status:
-  other: "ステータス"
-locus.stopped:
-  other: "停止"
-locus.system:
-  other: "システムに従う"
-locus.terminal:
-  other: "ターミナル"
-locus.terminal_panel:
-  other: "ターミナルパネル"
-locus.theme:
-  other: "テーマ"
-locus.this_build_does_not_update_itself:
-  other: "このビルドは自動でアップデートできません。"
-locus.up_to_date:
-  other: "Locus は最新です。"
-locus.update_details:
-  other: "詳細"
-locus.update_failed:
-  other: "アップデートに失敗しました"
-locus.updates:
-  other: "アップデート"
-locus.updates_install_in_background:
-  other: "バックグラウンドで見つかったアップデートは確認なしでインストールされ、次回の起動時に反映されます。"
-locus.upload_icon:
-  other: "アイコンをアップロード"
-locus.use_only_assets_links:
-  other: "assets/ファイル名 形式のリンクだけを使い、リンク文字はファイル名と一致させてください。"
-locus.version:
-  other: "バージョン"
-locus.view:
-  other: "表示"
-locus.visual_studio_code:
-  other: "VS Code"
+# Interface copy. Generated into catalog_gen.go by `go tool nsgo i18n`.
+about: "情報"
+agent: "Agent"
+agentPanel: "Agent パネル"
+agentPlaceholder: "ノートについて質問する…"
+agents: "Agent"
+apiKey: "API キー"
+apiURL: "API URL"
+appearance: "外観"
+application: "アプリケーション"
+applyConnection: "接続を適用"
+automaticChecksDescription: "Locus は 1 日に 1 回確認し、新しいバージョンがあればお知らせします。"
+back: "戻る"
+checkForUpdates: "アップデートを確認…"
+checkForUpdatesAutomatically: "アップデートを自動的に確認"
+checkForUpdatesButton: "アップデートを確認"
+checking: "確認中…"
+checkingForUpdates: "アップデートを確認中…"
+chooseALibrary: "ノートライブラリを選択"
+close: "閉じる"
+closeSettings: "設定を閉じる"
+configureAgent: "チャットを始めるには、設定で OpenAI 互換の API URL、API キー、モデルを設定してください。"
+copyReference: "参照をコピー"
+couldNotShowAttachments: "添付ファイルを表示できません"
+dark: "ダーク"
+developmentBuild: "開発ビルド"
+downloadAndInstall: "ダウンロードしてインストール"
+downloadAndInstallUpdatesAutomatically: "アップデートを自動的にダウンロードしてインストール"
+downloadingUpdate: "アップデートをダウンロード中…"
+editNote: "ノートを編集"
+editor: "エディタ"
+enableReadOnlyDiscovery: "読み取り専用の検出を有効にする"
+exportCanvas: "キャンバスを書き出す"
+exportDirectory: "書き出しフォルダ"
+exported: "書き出し済み"
+file: "ファイル"
+forward: "進む"
+general: "一般"
+iconUpdated: "アイコンを更新しました"
+iconUploadFailed: "アイコンをアップロードできませんでした"
+imageUnavailable: "画像を表示できません"
+includeAtLeastOneImage: "ギャラリーに画像を 1 枚以上追加してください。"
+includeOnlyLocalImages: "ギャラリーには代替テキスト付きのローカル画像だけを含めてください。"
+installAuthoringSkill: "作成スキルをインストール"
+installAuthoringSkillGlobally: "作成スキルをグローバルにインストール"
+installGlobally: "グローバルにインストール"
+installInLibrary: "ライブラリにインストール"
+integrations: "連携"
+jumpToLatest: "最新へ移動"
+language: "言語"
+lastChecked: "最終確認"
+library: "ライブラリ"
+light: "ライト"
+loading: "読み込み中…"
+model: "モデル"
+modifiedFiles: "変更されたファイル"
+moreActions: "その他の操作"
+newConversation: "新しい会話"
+newVersion: "新しいバージョン"
+newVersionAvailable: "新しいバージョンがあります。"
+noMatchingSettings: "一致する設定はありません。"
+noNotes: "表示できるノートがありません。"
+noVisibleNotes: "表示できるノートがありません。ノートは index.md を含むディレクトリです。"
+notCheckedYet: "未確認"
+openAMarkdownLibrary: "Markdown ライブラリを開いて読み始めます。"
+openAgentSettings: "Agent 設定を開く"
+openDirectory: "フォルダを開く"
+openLibrary: "ライブラリを開く"
+port: "ポート"
+refresh: "再読み込み"
+relationGraph: "関係グラフ"
+relationGraphOptions: "関係グラフのオプション"
+releaseHistory: "リリース履歴"
+releaseNotes: "リリースノート"
+restart: "再起動"
+restartToFinishUpdating: "Locus を再起動するとアップデートが完了します。"
+restartToUpdate: "再起動してアップデート"
+searchNotes: "ノートを検索"
+searchResults: "検索結果"
+searchSettings: "設定を検索"
+searchSettingsPlaceholder: "設定を検索…"
+selectANote: "サイドバーでノートを選択してください。"
+selectLibrary: "ライブラリを選択"
+send: "送信"
+settings: "設定"
+settingsCategory: "設定カテゴリ"
+showAttachments: "添付ファイルを表示"
+skillInstalled: "スキルをインストールしました"
+softwareUpdate: "ソフトウェアアップデート"
+status: "ステータス"
+stop: "停止"
+stopped: "停止"
+system: "システムに従う"
+theme: "テーマ"
+thisBuildDoesNotUpdateItself: "このビルドは自動でアップデートできません。"
+thought: "思考"
+toolActivity: "ツール"
+upToDate: "Locus は最新です。"
+updateDetails: "詳細"
+updateFailed: "アップデートに失敗しました"
+updates: "アップデート"
+updatesInstallInBackground: "バックグラウンドで見つかったアップデートは確認なしでインストールされ、次回の起動時に反映されます。"
+uploadIcon: "アイコンをアップロード"
+useOnlyAssetsLinks: "assets/ファイル名 形式のリンクだけを使い、リンク文字はファイル名と一致させてください。"
+version: "バージョン"
+view: "表示"
+visualStudioCode: "VS Code"
+worked: "完了"
+working: "処理中…"

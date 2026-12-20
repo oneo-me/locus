@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
-
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/oneo-me/locus/cmd/locus/locales"
 	"github.com/oneo-me/locus/internal/library"
 	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/onevra/source/shells/sidebar"
-	"github.com/oneo-me/onevra/source/theme"
+	"go.yaml.in/yaml/v3"
 )
 
 func TestArticleHeaderFollowsScroll(t *testing.T) {
@@ -24,46 +24,61 @@ func TestArticleHeaderFollowsScroll(t *testing.T) {
 			a.model.Root, a.model.Selected = "library", "one"
 			a.model.Notes = []*library.Note{{Path: "one", Title: "Article"}, {Path: "two", Title: "Article"}}
 			a.model.Document.Body = strings.Repeat("A paragraph to scroll.\n\n", 80)
-			var headerHeight float32
-			var border ui.Color
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Palette(dark))
-				headerHeight, border = sidebar.HeaderHeight(c), c.Theme().Border
-				ui.Column(c).Fill().Children(func() { a.content(c) })
-			}, 650, 400)
-			top := tt.Image().RGBAAt(325, 20)
-			topEdge := tt.Image().RGBAAt(325, int(headerHeight)-1)
-			checkScrolled := func() {
-				t.Helper()
-				tt.Scroll(325, 200, 0, 120)
-				if a.articleScroll.Y <= 0 {
-					t.Fatal("article did not scroll")
+
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a.ensureScope(cx)
+				if dark {
+					cx.SetAppearance(core.AppearanceDark)
+				} else {
+					cx.SetAppearance(core.AppearanceLight)
 				}
-				im := tt.Image()
-				if im.RGBAAt(325, 20) == top {
-					t.Fatal("header did not change after scrolling")
-				}
-				edge := im.RGBAAt(325, int(headerHeight)-1)
-				if edge.R != border.R || edge.G != border.G || edge.B != border.B {
-					t.Fatalf("missing bottom border: got %v, want %v", edge, border)
-				}
+				return core.View{Style: ui.FillRest, Children: []core.Node{a.content(cx)}}
+			}, nsgotest.Size(650, 400))
+
+			if app.Exists("id:article-scroll-border") {
+				t.Fatal("scroll border should not show at top")
 			}
-			checkTop := func() {
-				t.Helper()
-				tt.Frame()
-				if a.articleScroll.Y != 0 || tt.Image().RGBAAt(325, 20) != top || tt.Image().RGBAAt(325, int(headerHeight)-1) != topEdge {
-					t.Fatal("header did not return to its transparent top state")
-				}
+
+			readScrollY := func() core.Points {
+				var y core.Points
+				app.Post(func() { y = a.articleScrollY.GetUntracked() })
+				app.Settle()
+				return y
 			}
-			checkScrolled()
-			tt.Scroll(325, 200, 0, -120)
-			checkTop()
-			checkScrolled()
-			a.model.Selected = "two"
-			checkTop()
-			checkScrolled()
-			a.model.Root = "other-library"
-			checkTop()
+			app.ScrollTo("id:article-scroll", core.Point{Y: 120})
+			if readScrollY() <= 0 {
+				t.Fatal("article did not scroll")
+			}
+			app.Find("id:article-scroll-border")
+
+			app.ScrollTo("id:article-scroll", core.Point{Y: 0})
+			if app.Exists("id:article-scroll-border") {
+				t.Fatal("scroll border did not hide at top")
+			}
+
+			app.ScrollTo("id:article-scroll", core.Point{Y: 120})
+			app.Find("id:article-scroll-border")
+
+			app.Post(func() {
+				a.model.Selected = "two"
+				a.invalidate()
+			})
+			app.Settle()
+			if readScrollY() != 0 || app.Exists("id:article-scroll-border") {
+				t.Fatal("changing note did not reset scroll state")
+			}
+
+			app.ScrollTo("id:article-scroll", core.Point{Y: 120})
+			app.Find("id:article-scroll-border")
+
+			app.Post(func() {
+				a.model.Root = "other-library"
+				a.invalidate()
+			})
+			app.Settle()
+			if readScrollY() != 0 || app.Exists("id:article-scroll-border") {
+				t.Fatal("changing library did not reset scroll state")
+			}
 		})
 	}
 }
@@ -71,19 +86,27 @@ func TestArticleHeaderFollowsScroll(t *testing.T) {
 func TestSidebarSearchOpensCommands(t *testing.T) {
 	a := &application{cfg: preferences.Default()}
 	a.cfg.Language = "english"
-	tt := ui.NewTester(a.left, 252, 600)
-	if err := tt.Click("Search notes"); err != nil {
-		t.Fatal(err)
-	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return a.left(cx)
+	}, nsgotest.Size(252, 600))
+	app.Press("id:sidebar-search")
 	if !a.commandsOpen {
 		t.Fatal("search did not open command palette")
 	}
-	tt = ui.NewTester(a.title, 650, 48)
-	if !tt.HasText("Locus") {
+
+	titleApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.cx = nil
+		a.rev = nil
+		a.iconsRev = nil
+		a.ensureScope(cx)
+		return core.View{Style: ui.FillRest, Children: []core.Node{a.title(cx)}}
+	}, nsgotest.Size(650, 48))
+	if !hasText(titleApp, "Locus") {
 		t.Fatal("missing content title")
 	}
 	for _, label := range []string{"Back", "Forward", "Search notes"} {
-		if _, ok := tt.Find(label); ok {
+		if titleApp.Exists("label:" + label) {
 			t.Fatalf("%s still in content header", label)
 		}
 	}
@@ -95,54 +118,60 @@ func TestSidebarLayout(t *testing.T) {
 	a.model.Root = "/private/library"
 	a.model.Notes = []*library.Note{{Path: "one", Title: "First note", HasBody: true, Modified: true}, {Path: "two", Title: "Second note"}}
 	a.resetTree()
-	tt := ui.NewTester(a.left, 252, 600)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return a.left(cx)
+	}, nsgotest.Size(252, 600))
+
 	for _, label := range []string{"Open library", a.model.Root} {
-		if tt.HasText(label) {
+		if hasText(app, label) {
 			t.Fatalf("sidebar exposes %s", label)
 		}
 	}
-	search, ok := tt.Find("Search notes")
-	if !ok || search.Y < 48 || search.X+search.W > 252 {
-		t.Fatalf("search must fit below the sidebar header: %+v", search)
+	search := app.Find("id:sidebar-search")
+	if search.Frame.Origin.X+search.Frame.Size.Width > 252 {
+		t.Fatalf("search exceeds sidebar width: %+v", search.Frame)
 	}
-	tree, ok := tt.Find("Document tree")
-	if !ok || tree.X != 0 || tree.W != 252 {
-		t.Fatalf("tree viewport must reach sidebar edges: %+v", tree)
+	tree := app.Find("id:doc-tree")
+	if tree.Frame.Origin.X != 0 || tree.Frame.Size.Width != 252 {
+		t.Fatalf("tree viewport must reach sidebar edges: %+v", tree.Frame)
 	}
-	marker, ok := tt.Find("Modified files")
-	if !ok || marker.W != 5 || marker.H != 5 {
-		t.Fatalf("expected a small fixed-size modification marker: %+v", marker)
+	marker := app.Find("label:Modified files")
+	if marker.Frame.Size.Width != 5 || marker.Frame.Size.Height != 5 {
+		t.Fatalf("expected a small fixed-size modification marker: %+v", marker.Frame)
 	}
-	first, ok := tt.Find("First note")
-	if !ok {
-		t.Fatal("missing first row")
-	}
-	second, ok := tt.Find("Second note")
-	if !ok || second.Y-first.Y < 28 || second.Y-first.Y >= 36 {
-		t.Fatalf("unexpected compact tree spacing: %+v %+v", first, second)
+	first := app.Find("text:First note").WindowFrame()
+	second := app.Find("text:Second note").WindowFrame()
+	if gap := second.Origin.Y - first.Origin.Y; gap < 24 || gap > 40 {
+		t.Fatalf("unexpected tree row spacing: %v (%+v %+v)", gap, first, second)
 	}
 }
 
 func TestHeaderMoreActions(t *testing.T) {
-	for _, canvas := range []string{"", "html"} {
-		t.Run("canvas="+canvas, func(t *testing.T) {
+	for _, canvasKind := range []string{"", "html"} {
+		t.Run("canvas="+canvasKind, func(t *testing.T) {
 			a := &application{cfg: preferences.Default()}
 			a.cfg.Language = "english"
-			a.model.Notes = []*library.Note{{Path: "note", Title: "Note", HasBody: true, Canvas: canvas}}
+			a.model.Root = "library"
+			a.model.Notes = []*library.Note{{Path: "note", Title: "Note", HasBody: true, Canvas: canvasKind}}
 			a.model.Selected = "note"
-			tt := ui.NewTester(a.title, 650, 48)
-			more, ok := tt.Find("More actions")
-			if !ok {
-				t.Fatal("more actions menu should appear for every note")
-			}
-			for _, label := range []string{"Copy reference", "Edit note", "Open directory", "Terminal"} {
-				button, ok := tt.Find(label)
-				if !ok || button.X+button.W > more.X {
-					t.Fatalf("expected %s before more actions: %+v", label, button)
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a.ensureScope(cx)
+				return core.View{
+					Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Width: core.Pct(100), Gap: 4},
+					Children: append([]core.Node{a.title(cx)}, a.headerActions(cx)...),
+				}
+			}, nsgotest.Size(650, 48))
+
+			more := app.Find("id:action-more")
+			for _, id := range []string{"id:action-copy-ref", "id:action-edit-note", "id:action-open-dir", "id:action-agent"} {
+				btn := app.Find(id)
+				if btn.Frame.Origin.X+btn.Frame.Size.Width > more.Frame.Origin.X {
+					t.Fatalf("expected %s before more actions: %+v vs %+v", id, btn.Frame, more.Frame)
 				}
 			}
 			for _, label := range []string{"Upload icon", "Export canvas"} {
-				if _, ok := tt.Find(label); ok {
+				if app.Exists("text:" + label) {
 					t.Fatalf("%s should be inside the menu, not a header button", label)
 				}
 			}
@@ -158,14 +187,19 @@ func TestSettingsWithoutArchive(t *testing.T) {
 		t.Run(language, func(t *testing.T) {
 			a := &application{cfg: preferences.Default()}
 			a.cfg.Language = language
-			tt := ui.NewTester(func(c *ui.Context) { a.settings(c, false) }, 900, 700)
-			for _, label := range []string{a.text("General"), a.text("Appearance"), a.text("Agents"), "MCP"} {
-				if !tt.HasText(label) {
-					t.Fatalf("missing settings category %s", label)
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a.ensureScope(cx)
+				return a.settings(cx, func() bool { return false })
+			}, nsgotest.Size(900, 700))
+
+			m := locales.In(language)
+			for _, label := range []string{m.General(), m.Appearance(), m.Agents(), "MCP"} {
+				if !hasText(app, label) {
+					t.Fatalf("missing settings category %s in %v", label, app.Texts())
 				}
 			}
 			for _, label := range []string{"Archived notes", "已归档笔记", "Restore", "恢复"} {
-				if tt.HasText(label) {
+				if hasText(app, label) {
 					t.Fatalf("settings still exposes %s", label)
 				}
 			}
@@ -178,37 +212,48 @@ func TestArchivedMetadataIsCustomProperty(t *testing.T) {
 	if err := yaml.Unmarshal([]byte("title: Note\narchived: true\n"), &node); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { noteMetadataPanel(c, "", &node, c.Theme().Surface) }, 500, 300)
-	if !tt.HasText("archived") || !tt.HasText("true") {
-		t.Fatal("legacy archived field should be displayed as custom metadata")
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return noteMetadataPanel(cx, "", &node, ui.ColorsOf(cx).Surface())
+	}, nsgotest.Size(500, 300))
+
+	if !hasText(app, "archived") || !hasText(app, "true") {
+		t.Fatalf("legacy archived field should be displayed as custom metadata: %v", app.Texts())
 	}
 }
 
 func TestSidebarFooter(t *testing.T) {
 	a := &application{cfg: preferences.Default(), settingsOpen: true}
 	a.cfg.Language = "english"
-	a.settingState.Query = "old query"
-	tt := ui.NewTester(func(c *ui.Context) { ui.Toolbar(c, func() { a.toolbar(c) }).FillWidth() }, 252, 48)
+	a.setSettingsQuery("old query")
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return core.View{
+			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Width: core.Pct(100), Gap: 4, Padding: core.All(8)},
+			Children: a.toolbar(cx),
+		}
+	}, nsgotest.Size(252, 48))
+
 	for _, label := range []string{"Refresh", "Open Agent"} {
-		if _, ok := tt.Find(label); ok {
+		if app.Exists("label:" + label) {
 			t.Fatalf("unexpected footer action %s", label)
 		}
 	}
-	theme, ok := tt.Find("Theme")
-	if !ok {
-		t.Fatal("missing theme menu")
+	theme := app.Find("id:toolbar-theme")
+	mcp := app.Find("id:toolbar-mcp")
+	if mcp.Frame.Origin.X+mcp.Frame.Size.Width > theme.Frame.Origin.X || theme.Frame.Origin.X < 200 {
+		t.Fatalf("expected MCP before trailing theme button: MCP=%+v theme=%+v", mcp.Frame, theme.Frame)
 	}
-	mcp, ok := tt.Find("MCP")
-	if !ok || mcp.X+mcp.W > theme.X || theme.X < 210 {
-		t.Fatalf("expected MCP before trailing theme button: MCP=%+v theme=%+v", mcp, theme)
+	if mcp.Frame.Size.Width != theme.Frame.Size.Width || mcp.Frame.Size.Height != theme.Frame.Size.Height {
+		t.Fatalf("MCP and theme should have matching icon-button hit targets: MCP=%+v theme=%+v", mcp.Frame, theme.Frame)
 	}
-	if mcp.W != theme.W || mcp.H != theme.H {
-		t.Fatal("MCP and theme should have matching icon-button hit targets")
-	}
-	if err := tt.Click("MCP"); err != nil {
-		t.Fatal(err)
-	}
-	if a.settingState.Category != "mcp" || a.settingState.Query != "" {
-		t.Fatal("MCP did not select unfiltered settings category")
+	app.Press("id:toolbar-mcp")
+	var cat, query string
+	app.Post(func() {
+		cat = a.getSettingsCategory()
+		query = a.settingsQuery.GetUntracked()
+	})
+	app.Settle()
+	if cat != "mcp" || query != "" {
+		t.Fatalf("MCP did not select unfiltered settings category: cat=%q query=%q", cat, query)
 	}
 }

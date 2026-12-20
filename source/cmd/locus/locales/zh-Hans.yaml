@@ -1,199 +1,109 @@
-# Interface copy. Message IDs stay stable when English wording changes.
-locus.about:
-  other: "关于"
-locus.agent:
-  other: "Agent"
-locus.agents:
-  other: "Agent"
-locus.appearance:
-  other: "外观"
-locus.application:
-  other: "应用"
-locus.apply_connection:
-  other: "应用连接设置"
-locus.automatic_checks_description:
-  other: "Locus 每天检查一次，有新版本时会提示你。"
-locus.back:
-  other: "返回"
-locus.check_for_updates:
-  other: "检查更新…"
-locus.check_for_updates_automatically:
-  other: "自动检查更新"
-locus.check_for_updates_button:
-  other: "检查更新"
-locus.checking:
-  other: "正在检查…"
-locus.checking_for_updates:
-  other: "正在检查更新…"
-locus.choose_a_library:
-  other: "选择笔记库"
-locus.close:
-  other: "关闭"
-locus.close_settings:
-  other: "关闭设置"
-locus.copy_reference:
-  other: "复制引用"
-locus.could_not_show_attachments:
-  other: "无法显示附件"
-locus.dark:
-  other: "深色"
-locus.default:
-  other: "默认"
-locus.development_build:
-  other: "开发构建"
-locus.download_and_install:
-  other: "下载并安装"
-locus.download_and_install_updates_automatically:
-  other: "自动下载并安装更新"
-locus.downloading_update:
-  other: "正在下载更新…"
-locus.edit_note:
-  other: "编辑笔记"
-locus.editor:
-  other: "编辑器"
-locus.enable_read_only_discovery:
-  other: "启用只读发现"
-locus.export_canvas:
-  other: "导出画布"
-locus.export_directory:
-  other: "导出目录"
-locus.exported:
-  other: "已导出"
-locus.file:
-  other: "文件"
-locus.forward:
-  other: "前进"
-locus.general:
-  other: "通用"
-locus.icon_updated:
-  other: "图标已更新"
-locus.icon_upload_failed:
-  other: "上传图标失败"
-locus.image_unavailable:
-  other: "图片不可用"
-locus.include_at_least_one_image:
-  other: "请在图库中至少添加一张图片。"
-locus.include_only_local_images:
-  other: "图库中只能包含带有替代文本的本地图片。"
-locus.install_authoring_skill:
-  other: "安装编写技能"
-locus.install_authoring_skill_globally:
-  other: "全局安装编写技能"
-locus.install_globally:
-  other: "安装到全局"
-locus.install_in_library:
-  other: "安装到文档库"
-locus.integrations:
-  other: "集成"
-locus.language:
-  other: "语言"
-locus.last_checked:
-  other: "上次检查"
-locus.library:
-  other: "文档库"
-locus.light:
-  other: "浅色"
-locus.loading:
-  other: "加载中…"
-locus.modified_files:
-  other: "已修改的文件"
-locus.more_actions:
-  other: "更多操作"
-locus.new_version:
-  other: "新版本"
-locus.new_version_available:
-  other: "有新版本可用。"
-locus.no_matching_settings:
-  other: "没有匹配的设置。"
-locus.no_notes:
-  other: "没有可显示的笔记。"
-locus.no_visible_notes:
-  other: "没有可见笔记。每篇笔记是包含 index.md 的目录。"
-locus.none:
-  other: "无（仅 Shell）"
-locus.not_checked_yet:
-  other: "尚未检查"
-locus.open_a_markdown_library:
-  other: "打开 Markdown 文档库开始阅读。"
-locus.open_agent:
-  other: "打开 Agent"
-locus.open_directory:
-  other: "打开所在目录"
-locus.open_library:
-  other: "打开文档库"
-locus.port:
-  other: "端口"
-locus.refresh:
-  other: "刷新"
-locus.relation_graph:
-  other: "关系图谱"
-locus.relation_graph_options:
-  other: "关系图谱选项"
-locus.release_history:
-  other: "版本历史"
-locus.release_notes:
-  other: "更新说明"
-locus.restart:
-  other: "重新启动"
-locus.restart_to_finish_updating:
-  other: "重新启动 Locus 以完成更新。"
-locus.restart_to_update:
-  other: "重新启动以更新"
-locus.search_notes:
-  other: "搜索笔记"
-locus.search_results:
-  other: "搜索结果"
-locus.search_settings:
-  other: "搜索设置"
-locus.search_settings_placeholder:
-  other: "搜索设置…"
-locus.select_a_note:
-  other: "在侧栏选择一篇笔记。"
-locus.select_library:
-  other: "选择文档库"
-locus.settings:
-  other: "设置"
-locus.settings_category:
-  other: "设置分类"
-locus.shell:
-  other: "Shell"
-locus.show_attachments:
-  other: "显示附件"
-locus.skill_installed:
-  other: "技能已安装"
-locus.software_update:
-  other: "软件更新"
-locus.status:
-  other: "状态"
-locus.stopped:
-  other: "已停止"
-locus.system:
-  other: "跟随系统"
-locus.terminal:
-  other: "终端"
-locus.terminal_panel:
-  other: "终端面板"
-locus.theme:
-  other: "主题"
-locus.this_build_does_not_update_itself:
-  other: "此版本无法自动更新。"
-locus.up_to_date:
-  other: "Locus 已是最新版本。"
-locus.update_details:
-  other: "详情"
-locus.update_failed:
-  other: "更新失败"
-locus.updates:
-  other: "更新"
-locus.updates_install_in_background:
-  other: "后台发现的更新将直接安装，并在下次启动时生效。"
-locus.upload_icon:
-  other: "上传图标"
-locus.use_only_assets_links:
-  other: "请仅填写 assets/文件名 链接，链接文字须与文件名一致。"
-locus.version:
-  other: "版本"
-locus.view:
-  other: "视图"
-locus.visual_studio_code:
-  other: "VS Code"
+# Interface copy. Generated into catalog_gen.go by `go tool nsgo i18n`.
+about: "关于"
+agent: "Agent"
+agentPanel: "Agent 面板"
+agentPlaceholder: "询问有关笔记的问题…"
+agents: "Agent"
+apiKey: "API 密钥"
+apiURL: "API 地址"
+appearance: "外观"
+application: "应用"
+applyConnection: "应用连接设置"
+automaticChecksDescription: "Locus 每天检查一次，有新版本时会提示你。"
+back: "返回"
+checkForUpdates: "检查更新…"
+checkForUpdatesAutomatically: "自动检查更新"
+checkForUpdatesButton: "检查更新"
+checking: "正在检查…"
+checkingForUpdates: "正在检查更新…"
+chooseALibrary: "选择笔记库"
+close: "关闭"
+closeSettings: "关闭设置"
+configureAgent: "在设置中配置 OpenAI 兼容的 API 地址、API 密钥和模型以开始对话。"
+copyReference: "复制引用"
+couldNotShowAttachments: "无法显示附件"
+dark: "深色"
+developmentBuild: "开发构建"
+downloadAndInstall: "下载并安装"
+downloadAndInstallUpdatesAutomatically: "自动下载并安装更新"
+downloadingUpdate: "正在下载更新…"
+editNote: "编辑笔记"
+editor: "编辑器"
+enableReadOnlyDiscovery: "启用只读发现"
+exportCanvas: "导出画布"
+exportDirectory: "导出目录"
+exported: "已导出"
+file: "文件"
+forward: "前进"
+general: "通用"
+iconUpdated: "图标已更新"
+iconUploadFailed: "上传图标失败"
+imageUnavailable: "图片不可用"
+includeAtLeastOneImage: "请在图库中至少添加一张图片。"
+includeOnlyLocalImages: "图库中只能包含带有替代文本的本地图片。"
+installAuthoringSkill: "安装编写技能"
+installAuthoringSkillGlobally: "全局安装编写技能"
+installGlobally: "安装到全局"
+installInLibrary: "安装到文档库"
+integrations: "集成"
+jumpToLatest: "跳到最新"
+language: "语言"
+lastChecked: "上次检查"
+library: "文档库"
+light: "浅色"
+loading: "加载中…"
+model: "模型"
+modifiedFiles: "已修改的文件"
+moreActions: "更多操作"
+newConversation: "新建对话"
+newVersion: "新版本"
+newVersionAvailable: "有新版本可用。"
+noMatchingSettings: "没有匹配的设置。"
+noNotes: "没有可显示的笔记。"
+noVisibleNotes: "没有可见笔记。每篇笔记是包含 index.md 的目录。"
+notCheckedYet: "尚未检查"
+openAMarkdownLibrary: "打开 Markdown 文档库开始阅读。"
+openAgentSettings: "打开 Agent 设置"
+openDirectory: "打开所在目录"
+openLibrary: "打开文档库"
+port: "端口"
+refresh: "刷新"
+relationGraph: "关系图谱"
+relationGraphOptions: "关系图谱选项"
+releaseHistory: "版本历史"
+releaseNotes: "更新说明"
+restart: "重新启动"
+restartToFinishUpdating: "重新启动 Locus 以完成更新。"
+restartToUpdate: "重新启动以更新"
+searchNotes: "搜索笔记"
+searchResults: "搜索结果"
+searchSettings: "搜索设置"
+searchSettingsPlaceholder: "搜索设置…"
+selectANote: "在侧栏选择一篇笔记。"
+selectLibrary: "选择文档库"
+send: "发送"
+settings: "设置"
+settingsCategory: "设置分类"
+showAttachments: "显示附件"
+skillInstalled: "技能已安装"
+softwareUpdate: "软件更新"
+status: "状态"
+stop: "停止"
+stopped: "已停止"
+system: "跟随系统"
+theme: "主题"
+thisBuildDoesNotUpdateItself: "此版本无法自动更新。"
+thought: "思考"
+toolActivity: "工具"
+upToDate: "Locus 已是最新版本。"
+updateDetails: "详情"
+updateFailed: "更新失败"
+updates: "更新"
+updatesInstallInBackground: "后台发现的更新将直接安装，并在下次启动时生效。"
+uploadIcon: "上传图标"
+useOnlyAssetsLinks: "请仅填写 assets/文件名 链接，链接文字须与文件名一致。"
+version: "版本"
+view: "视图"
+visualStudioCode: "VS Code"
+worked: "已完成"
+working: "处理中…"

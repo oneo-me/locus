@@ -1,87 +1,19 @@
 package main
 
 import (
-	"embed"
 	"strings"
-	"sync"
 
-	"github.com/egoist/mygo"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
-	"go.yaml.in/yaml/v3"
-	"golang.org/x/text/language"
+	"github.com/oneo-me/locus/cmd/locus/locales"
 )
 
 // languageOptions are the values Settings stores. Language names are endonyms
 // drawn by languageLabel, not catalog entries. Older files may still say
-// english or chinese; explicitCatalog accepts those names.
+// auto, english, or chinese; explicitCatalog normalizes those names.
 var languageOptions = []string{"system", "en", "zh-Hans", "zh-Hant", "ja", "ko"}
 
-var catalogCodes = []string{"en", "zh-Hans", "zh-Hant", "ja", "ko"}
-
-//go:embed locales/*.yaml
-var localeFiles embed.FS
-
-var englishMessages, sourceMessageIDs = loadEnglishMessages()
-var messages = loadMessages()
-
-func loadEnglishMessages() (map[string]string, map[string]string) {
-	data, err := localeFiles.ReadFile("locales/en.yaml")
-	if err != nil {
-		panic(err)
-	}
-	var catalog map[string]struct {
-		Other string `yaml:"other"`
-	}
-	if err := yaml.Unmarshal(data, &catalog); err != nil {
-		panic(err)
-	}
-	english, sources := map[string]string{}, map[string]string{}
-	for id, message := range catalog {
-		if message.Other == "" {
-			panic("empty English message: " + id)
-		}
-		if _, exists := sources[message.Other]; exists {
-			panic("duplicate English message: " + message.Other)
-		}
-		english[id] = message.Other
-		sources[message.Other] = id
-	}
-	return english, sources
-}
-
-func loadMessages() *i18n.Bundle {
-	bundle := i18n.NewBundle(language.English)
-	bundle.RegisterUnmarshalFunc("yaml", yaml.Unmarshal)
-	for _, code := range catalogCodes {
-		data, err := localeFiles.ReadFile("locales/" + code + ".yaml")
-		if err != nil {
-			panic(err)
-		}
-		if _, err := bundle.ParseMessageFileBytes(data, code+".yaml"); err != nil {
-			panic(err)
-		}
-	}
-	return bundle
-}
-
-var (
-	localizersMu sync.Mutex
-	localizers   = map[string]*i18n.Localizer{}
-)
-
-func localizer(code string) *i18n.Localizer {
-	localizersMu.Lock()
-	defer localizersMu.Unlock()
-	if existing, ok := localizers[code]; ok {
-		return existing
-	}
-	created := i18n.NewLocalizer(messages, code, "en")
-	localizers[code] = created
-	return created
-}
-
-// explicitCatalog maps a stored preference to a catalog. Legacy names stay
-// readable. system and unrecognized values are not explicit.
+// explicitCatalog maps a stored preference to a catalog language tag. Legacy
+// names stay readable. system, auto, and unrecognized values follow the OS
+// locale.
 func explicitCatalog(preference string) (string, bool) {
 	switch preference {
 	case "en", "english":
@@ -99,86 +31,80 @@ func explicitCatalog(preference string) (string, bool) {
 	}
 }
 
-// catalogForLocale maps a MyGo locale to a catalog. An explicit Hant script
-// stays Traditional even when a region follows, and Hans stays Simplified.
-// TW, HK, and MO are Traditional when the tag has no script. Other Chinese
-// tags, including a bare zh, use Simplified Chinese.
-func catalogForLocale(locale string) string {
+// normalizeLocaleTag cleans a POSIX or BCP 47 locale string before matching
+// against the NSGo catalog.
+func normalizeLocaleTag(locale string) string {
 	locale = strings.TrimSpace(locale)
 	locale = strings.ReplaceAll(locale, "_", "-")
 	if cut := strings.IndexAny(locale, ".@"); cut >= 0 {
 		locale = locale[:cut]
 	}
 	if locale == "" || strings.EqualFold(locale, "C") || strings.EqualFold(locale, "POSIX") {
-		return "en"
+		return ""
 	}
-	tag, err := language.Parse(locale)
-	if err != nil {
-		return "en"
-	}
-	base, _ := tag.Base()
-	switch base.String() {
-	case "ja":
-		return "ja"
-	case "ko":
-		return "ko"
-	case "zh":
-		script, _ := tag.Script()
-		switch script.String() {
-		case "Hant":
-			return "zh-Hant"
-		case "Hans":
-			return "zh-Hans"
-		}
-		region, _ := tag.Region()
-		switch region.String() {
-		case "TW", "HK", "MO":
-			return "zh-Hant"
-		default:
-			return "zh-Hans"
-		}
-	default:
-		return "en"
-	}
+	return locale
 }
 
-// translate resolves an explicit preference, or the application locale when
-// the preference is system or unrecognized. Missing entries stay in English.
-func translate(preference, locale, message string) string {
-	code := "en"
+// catalogForLocale resolves a system locale string to one of Locus's catalog
+// languages using NSGo's CLDR catalog matcher.
+func catalogForLocale(locale string) string {
+	tag := normalizeLocaleTag(locale)
+	if tag == "" {
+		return locales.Source
+	}
+	return locales.Catalog.Match(tag)
+}
+
+// messagesFor resolves a stored language preference and system locale to the
+// corresponding generated NSGo Messages bundle.
+func messagesFor(preference, locale string) locales.Messages {
 	if explicit, ok := explicitCatalog(preference); ok {
-		code = explicit
+		return locales.In(explicit)
+	}
+	return locales.In(catalogForLocale(locale))
+}
+
+// applyLocale syncs the configured language preference to the NSGo scope so
+// Locus's catalog and NSGo's built-in packages follow it reactively.
+func (a *application) applyLocale() {
+	if a.cx == nil || a.cx.Disposed() {
+		return
+	}
+	if code, ok := explicitCatalog(a.cfg.Language); ok {
+		a.cx.SetLocale(code)
 	} else {
-		code = catalogForLocale(locale)
+		a.cx.SetLocale("")
 	}
-	return lookup(code, message)
 }
 
-func lookup(code, message string) string {
-	id, ok := sourceMessageIDs[message]
-	if !ok {
-		return message
+// msg returns the active generated NSGo Messages bundle, tracking reactive
+// locale changes when mounted under a scope.
+func (a *application) msg() locales.Messages {
+	if a.cx != nil && !a.cx.Disposed() {
+		return locales.For(a.cx)
 	}
-	fallback := englishMessages[id]
-	if code == "" || code == "en" {
-		return fallback
+	if code, ok := explicitCatalog(a.cfg.Language); ok {
+		return locales.In(code)
 	}
-	text, err := localizer(code).Localize(&i18n.LocalizeConfig{
-		MessageID:      id,
-		DefaultMessage: &i18n.Message{ID: id, Other: fallback},
-	})
-	if err != nil && text == "" {
-		return fallback
-	}
-	return text
+	return locales.In(locales.Source)
 }
 
-func (a *application) text(message string) string {
-	locale := ""
-	if _, ok := explicitCatalog(a.cfg.Language); !ok {
-		locale = mygo.App.Locale()
+// optionLabel translates a preference option identifier using the active
+// locale catalog, leaving unrecognized identifiers as-is.
+func (a *application) optionLabel(value string) string {
+	m := a.msg()
+	switch value {
+	case "system", "auto":
+		return m.System()
+	case "light":
+		return m.Light()
+	case "dark":
+		return m.Dark()
+	case "visual-studio-code":
+		return m.VisualStudioCode()
+	default:
+		return value
 	}
-	return translate(a.cfg.Language, locale, message)
 }
 
 func (a *application) languageLabel(code string) string {
@@ -193,9 +119,21 @@ func (a *application) languageLabel(code string) string {
 		return "日本語"
 	case "ko", "korean":
 		return "한국어"
-	case "", "system":
-		return a.text("system")
+	case "", "system", "auto":
+		return a.msg().System()
 	default:
-		return a.text(code)
+		return a.optionLabel(code)
+	}
+}
+
+func (a *application) galleryErrorText(err string) string {
+	m := a.msg()
+	switch err {
+	case "Include at least one image in the gallery.":
+		return m.IncludeAtLeastOneImage()
+	case "Include only local images with alt text in the gallery.":
+		return m.IncludeOnlyLocalImages()
+	default:
+		return err
 	}
 }

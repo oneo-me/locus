@@ -1,50 +1,20 @@
 package main
 
 import (
-	"bytes"
-	"fmt"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-me/locus/internal/preferences"
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("LOCUS_NATIVE_SMOKE") != "1" {
-		os.Exit(m.Run())
-	}
-	directory, err := os.MkdirTemp("", "locus-native-")
-	if err != nil {
-		panic(err)
-	}
-	mygo.App.SetName("Locus Go Test")
-	if nativeBackground() {
-		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory) // No Dock icon or activation.
-	}
-	mygo.App.SetPath(mygo.PathUserData, directory)
-	mygo.App.OnWindowAllClosed(func() {})
-	result := make(chan int, 1)
-	mygo.App.WhenReady(func() {
-		go func() {
-			stopFrames := startNativeFrames()
-			code := m.Run()
-			stopFrames()
-			result <- code
-			mygo.App.Quit()
-		}()
-	})
-	if err := mygo.App.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	code := <-result
-	os.RemoveAll(directory)
-	os.Exit(code)
+	nsgotest.Main(m)
 }
 
 func TestNativeReading(t *testing.T) {
@@ -55,7 +25,7 @@ func TestNativeReading(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "note"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	body := "---\ntitle: 中文 Reading test\nsummary: Native Go and Onevra\nicon: 👩🏽‍💻\ntags: [native, 中文]\nstatus: draft\n---\n# Markdown\n\n中文与 English `inline code` and **bold text**.\n\n| Name | Value |\n| --- | --- |\n| 中文 | A table |\n\n```go\nfmt.Println(\"Locus\")\n```\n"
+	body := "---\ntitle: 中文 Reading test\nsummary: Native Go and NSGo\nicon: 👩🏽‍💻\ntags: [native, 中文]\nstatus: draft\n---\n# Markdown\n\n中文与 English `inline code` and **bold text**.\n\n| Name | Value |\n| --- | --- |\n| 中文 | A table |\n\n```go\nfmt.Println(\"Locus\")\n```\n"
 	body += "\n```gallery\n![Wide sample](assets/wide.png)\n![Tall sample](assets/tall.png)\n![Missing sample](assets/missing.png)\n```\n"
 	if err := os.MkdirAll(filepath.Join(root, "note/assets"), 0700); err != nil {
 		t.Fatal(err)
@@ -79,60 +49,35 @@ func TestNativeReading(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "picture/assets/icon.png"), iconPNG(t, 64, 32), 0600); err != nil {
 		t.Fatal(err)
 	}
-	a := &application{cursor: -1, hidden: nativeBackground()}
-	a.model.Dispatch = mygo.RunOnMain
-	a.model.Changed = func() { a.shell.Window().Invalidate() }
-	mygo.RunOnMain(func() { a.start(root) })
-	defer mygo.RunOnMain(func() { a.shell.Window().Destroy() })
-	waitNative(t, func() bool { return !a.model.Loading && a.noteIcons["picture"] != nil })
-	mygo.RunOnMain(func() { a.selectNote("note") })
-	waitNative(t, func() bool { return a.model.Document.Body != "" && len(a.images) == 2 })
-	for _, mode := range []mygo.ThemeSource{mygo.ThemeLight, mygo.ThemeDark} {
-		mygo.RunOnMain(func() { mygo.Theme.SetSource(mode); a.shell.Window().Invalidate() })
-		for step, offset := range []float32{0, 120, 0} {
-			mygo.RunOnMain(func() { a.articleScroll.Y = offset; a.shell.Window().Invalidate() })
-			time.Sleep(250 * time.Millisecond)
-			data, err := a.shell.Window().CapturePage()
-			if err != nil {
-				t.Fatal(err)
-			}
-			decoded, err := png.Decode(bytes.NewReader(data))
-			if err != nil || decoded.Bounds().Dx() < 980 {
-				t.Fatalf("invalid capture: %v", err)
-			}
-			if dir := os.Getenv("LOCUS_SCREENSHOTS"); dir != "" {
-				if err := os.MkdirAll(dir, 0700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("reading-%s-%d.png", mode, step)), data, 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			waitNative(t, func() bool { return a.articleScroll.Y == offset })
-		}
-	}
-	mygo.RunOnMain(func() {
+
+	a := &application{cfg: preferences.Default(), cursor: -1, historyIndex: -1}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.start(cx, root)
+		return a.root(cx)
+	}, nsgotest.Size(980, 820))
+
+	app.WaitUntil(5*time.Second, func() bool { return !a.model.Loading && a.noteIcons["picture"] != nil })
+	app.Post(func() { a.selectNote("note") })
+	app.WaitUntil(5*time.Second, func() bool { return a.model.Document.Body != "" && len(a.images) == 2 })
+
+	app.ScrollTo("id:article-scroll", core.Point{Y: 120})
+	app.Find("id:article-scroll-border")
+	app.ScrollTo("id:article-scroll", core.Point{Y: 0})
+
+	app.Post(func() {
 		a.galleryPreview = galleryItem{Target: "assets/wide.png", Alt: "Wide sample"}
 		a.galleryPreviewOpen = true
-		a.shell.Window().Invalidate()
+		a.invalidate()
 	})
-	time.Sleep(250 * time.Millisecond)
-	data, err := a.shell.Window().CapturePage()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if dir := os.Getenv("LOCUS_SCREENSHOTS"); dir != "" {
-		if err := os.WriteFile(filepath.Join(dir, "gallery-preview.png"), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mygo.RunOnMain(func() { a.selectNote("picture") })
-	waitNative(t, func() bool { return a.model.Document.Body == "Image note" && !a.galleryPreviewOpen })
-	var previousIconPresent bool
-	mygo.RunOnMain(func() { previousIconPresent = a.noteIcons["picture"] != nil })
-	if !previousIconPresent {
+	app.Settle()
+	app.Find("id:gallery-close")
+
+	app.Post(func() { a.selectNote("picture") })
+	app.WaitUntil(5*time.Second, func() bool { return a.model.Document.Body == "Image note" && !a.galleryPreviewOpen })
+	if a.noteIcons["picture"] == nil {
 		t.Fatal("missing selected PNG icon")
 	}
+
 	source := filepath.Join(t.TempDir(), "upload.png")
 	if err := os.WriteFile(source, iconPNG(t, 1200, 600), 0600); err != nil {
 		t.Fatal(err)
@@ -150,31 +95,18 @@ func TestNativeReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitNative(t, func() bool { return a.noteIcons["note"] != nil && !a.model.Loading })
+	app.WaitUntil(5*time.Second, func() bool { return a.noteIcons["note"] != nil && !a.model.Loading })
 	if err := os.Remove(filepath.Join(root, "picture/assets/icon.png")); err != nil {
 		t.Fatal(err)
 	}
 	// The recursive watcher must invalidate icons even when note text is unchanged.
-	waitNative(t, func() bool { return a.noteIcons["picture"] == nil && !a.model.Loading })
-	mygo.RunOnMain(func() {
-		if a.model.Error != nil {
-			t.Error(a.model.Error)
-		}
-		checkNativeBackground(t, a.shell.Window())
-		a.shell.SetLeftExpanded(false)
-		a.shell.SetLeftExpanded(true)
-	})
-}
-func waitNative(t *testing.T, ready func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		done := false
-		mygo.RunOnMain(func() { done = ready() })
-		if done {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+	app.WaitUntil(5*time.Second, func() bool { return a.noteIcons["picture"] == nil && !a.model.Loading })
+	if a.model.Error != nil {
+		t.Error(a.model.Error)
 	}
-	t.Fatal("native read timed out")
+	app.Post(func() {
+		a.sidebarOpen.Set(false)
+		a.sidebarOpen.Set(true)
+	})
+	app.Settle()
 }

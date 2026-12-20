@@ -37,7 +37,7 @@ Prepare useful initial content inside main, including required asynchronous data
 
 ## Presentation and lifecycle
 
-Onevra hosts the system browser inside Locus on supported platforms. Settings hides and retains the page. Leaving the note releases its browser and transient state. Full native pointer, keyboard, accessibility, and overlay behavior must be checked on the target platform; filesystem edits alone do not verify appearance.
+Locus hosts the system browser on supported platforms. Settings retains the live page beneath the dialog. Leaving the note releases its browser and transient state. Full native pointer, keyboard, accessibility, and overlay behavior must be checked on the target platform; filesystem edits alone do not verify appearance.
 
 Saved source changes do not automatically rerun an open canvas. Refresh with Command/Ctrl+R or F5, or reopen the note. Refresh discards page interaction state. Switching appearance updates the retained page; use Tailwind `dark:` classes or a `.dark` ancestor. Combine related internal views with tabs or sections in one canvas while preserving their state.
 

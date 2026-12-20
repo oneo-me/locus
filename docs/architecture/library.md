@@ -1,35 +1,35 @@
 # Library
 
-`internal/library` owns content interpretation, file access, and rebuildable projections. It has no UI dependencies. The workspace owns presentation and selected-body orchestration.
+`internal/library` owns note interpretation, rooted filesystem access, and rebuildable projections with no UI dependencies. The workspace consumes its public API for presentation and selection.
 
 ## File model and navigation
 
-A note is a non-hidden directory containing `index.md`; the selected root itself is not a note. Organizing directories appear only when they contain visible descendants. `assets`, `canvas`, and `node_modules` are not child notes. Scanning excludes symlink directories. All notes are visible regardless of an `archived` frontmatter value; it is ordinary custom metadata and does not hide descendants. Existing files are not rewritten.
+A note is a non-hidden directory containing `index.md`; the selected root itself is not a note. Organizing directories appear only when they contain visible descendants. Reserved `assets`, `canvas`, and `node_modules` directories and symlinks are excluded from note discovery.
 
-Titles fall back to directory names. Summaries and icon declarations come from YAML. The string `icon` field supplies an Emoji or the reserved `assets/icon.png` reference, and `icon.png` is accepted as shorthand. It does not authorize arbitrary image paths or remote fetching. Selected documents retain the parsed YAML tree and the complete Markdown body. Source files are never regenerated simply to display metadata.
+Frontmatter supplies title, summary, and icon; missing titles fall back to directory names. Custom fields—including any `archived` flag—remain ordinary metadata and never hide notes. Source files are never rewritten simply to display projections.
 
-Scans read metadata or the first ordinary body line, capped at 1 MiB. Selected bodies and individual resources are capped at 32 MiB. Hierarchies deeper than 256 levels are rejected. Malformed YAML, unsafe bodies, excessive metadata, and I/O failures fail a scan visibly rather than fabricate a complete partial projection.
+Scans read bounded frontmatter or opening body lines, while selected reads and resource access enforce size and nesting depth limits. Malformed YAML, unsafe inputs, and I/O failures surface as visible scan errors rather than silently fabricating a partial tree.
 
-Icon upload accepts regular PNG files up to 16 MiB and 16 million pixels, checks dimensions before decoding, and scales down proportionally to fit 64 × 64 without enlarging small images. Output is limited to 256 KiB. Rooted writes replace `assets/icon.png` and set `icon: assets/icon.png`; unrelated frontmatter, body bytes, BOM, and newline style are preserved. Complex icon fields or flow-style frontmatter are rejected rather than rewritten. Each file replacement is atomic, with icon rollback if the body replacement fails; the pair is not a transaction against external editors.
+Icon upload validates regular PNG files before decoding, scales oversized images down proportionally, and atomically writes `assets/icon.png` while setting `icon: assets/icon.png` in frontmatter. Unrelated frontmatter, body bytes, BOM, and newline style are preserved; complex icon values or flow-style frontmatter are rejected rather than rewritten. If updating `index.md` fails, the icon file rolls back, though the pair is not a cross-process transaction.
 
 ## Addresses and rooted access
 
-`locus://` addresses encode individual path segments. Decoding happens once and rejects hidden/reserved note segments, traversal, empty segments, encoded separators, invalid UTF-8, null bytes, queries, fragments, absolute paths, and backslashes. Plain paths supplied to MCP stay literal until encoded for the common address validator.
+`locus://` addresses percent-encode individual path segments and decode once. Validation rejects hidden or reserved note segments, traversal, empty segments, encoded separators, invalid UTF-8, null bytes, queries, fragments, absolute paths, and backslashes. Plain relative paths from MCP remain literal until encoded for the same validator.
 
-The user-selected root is canonicalized and opened with Go's rooted filesystem API. Body/resource components reject symlinks and non-regular files. Rooted operations additionally prevent a concurrent path replacement from escaping the root, but component checks do not create a transactional snapshot against another process mutating directories inside it.
+The library root is canonicalized and opened through Go's rooted filesystem API (`os.Root`). Body and resource reads reject symlinks and non-regular files, preventing concurrent path replacements from escaping the root without claiming a transactional snapshot against external mutators.
 
-Resource access accepts only an owning note's `index.md` or files under its `assets/` and `canvas/`. Hidden resource files are allowed inside those trees; `node_modules`, traversal, symlinks, directory browsing, and arbitrary project files are not. Note-body part extraction preserves original YAML/body bytes rather than reserializing values.
+Resource access allows only a note's `index.md` and files under its `assets/` and `canvas/` trees. Hidden files are allowed inside those resource trees; `node_modules`, traversal, symlinks, directory listings, and unrelated files are rejected. Note-part extraction returns original YAML or body bytes rather than reserializing.
 
 ## Relations
 
-`Library.Relations` reads note bodies and returns directed links between existing notes for the relation graph. Only Markdown link destinations resolve: `locus://` addresses, or relative paths that stay inside the library and may end in a note's `index.md`. Images, autolinks, external destinations, fragments, reserved or hidden segments, traversal, and unsafe encodings are ignored, as are links to nodes outside the supplied tree. A note whose body cannot be read is skipped so one unreadable file does not hide the rest. Link extraction is a rebuildable projection and never writes files. Tests cover address and relative resolution, ignored destinations, deduplication, and unreadable bodies.
+`Library.Relations` scans note bodies to produce directed links between existing notes for the relation graph. Only Markdown links targeting `locus://` addresses or in-library relative note paths (optionally ending in `/index.md`) resolve. Images, autolinks, external URLs, fragments, traversal, and invalid targets are ignored, and unreadable bodies are skipped so one bad file does not break the graph.
 
 ## Watching and Git
 
-The app owns one cancellable recursive fsnotify watcher per library. It adds real directories, excludes hidden directories and `node_modules`, and coalesces events for 150 ms before requesting reconciliation. New directories trigger subscription reconciliation. Changes during an in-flight scan request another scan rather than silently dropping freshness. Watch failures are shown and do not fall back to polling. Switching libraries cancels the old watcher and invalidates its queued callbacks.
+One cancellable recursive `fsnotify` watcher runs per open library, excluding hidden directories and `node_modules`. Events coalesce briefly before requesting reconciliation, and new directories update watch subscriptions. Changes arriving during an in-flight scan schedule a follow-up scan instead of dropping freshness; watch errors surface visibly rather than falling back to polling.
 
-Git status is optional and runs with a timeout only when the selected library is the repository root. Porcelain NUL-delimited paths, including rename pairs, attribute body, attachment, and canvas changes to their notes, then aggregate through ancestors. Git failure removes indicators without preventing reading. Git indexes are not content authorities.
+Optional Git status runs with a timeout only when the library root is itself the Git repository root. Porcelain output attributes body, attachment, and canvas changes to their notes and aggregates modified state up to ancestors. Git failures clear indicators without blocking reading, and Git indexes are never treated as content authorities.
 
 ## Verification
 
-Tests cover hierarchy and visibility regardless of custom archive metadata, Unicode addresses, unsafe paths and symlinks, BOM/CRLF preservation, malformed and oversized inputs, recursive watch notifications and cancellation, and canvas/MCP resource boundaries. Target-platform checks remain necessary for external-editor races, permission failures, unusual filesystem layouts, and large libraries. See [Development checks](../build.md#development-checks).
+Unit tests cover hierarchy rules, Unicode addresses, unsafe paths and symlinks, BOM/CRLF preservation, malformed and oversized inputs, icon upload rollback, relation extraction, recursive watch cancellation, and resource boundaries. Target-platform checks remain necessary for external-editor races, permission failures, and very large libraries; see [Development checks](../build.md#development-checks).

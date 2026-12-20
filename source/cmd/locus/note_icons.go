@@ -7,10 +7,10 @@ import (
 	"path"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/library"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 // Text icons retain variation selectors, joiners, modifiers, and flag sequences.
@@ -40,20 +40,43 @@ func noteEmoji(value string) string {
 	return value
 }
 
-func (a *application) noteIcon(c *ui.Context, n *library.Note, size float32) {
-	if bitmap := a.noteIcons[n.Path]; bitmap != nil {
-		components.Image(c, bitmap).Label("Note icon").Size(size, size).Shrink(0).Fit(ui.Contain)
-	} else if emoji := noteEmoji(n.Icon); emoji != "" {
-		components.Text(c, emoji).Size(size, 20).Shrink(0).FontSize(size - 2).SingleLine()
-	} else {
-		icon := lucide.FileText
-		if !n.HasBody {
-			icon = lucide.Folder
-		} else if n.Canvas != "" {
-			icon = lucide.PanelsTopLeft
-		}
-		components.Icon(c, icon).Size(size, size).Shrink(0).TextColor(c.Theme().TextMuted)
+func (a *application) noteIcon(cx *core.Scope, n *library.Note, size core.Points) core.Node {
+	if n == nil {
+		return nil
 	}
+	colors := ui.ColorsOf(cx)
+	if bitmap := a.noteIcons[n.Path]; bitmap != nil {
+		return core.Image{
+			Source:     bitmap.source,
+			ResizeMode: core.Contain,
+			Label:      "Note icon",
+			Style: core.Style{
+				Width:      core.Pt(size),
+				Height:     core.Pt(size),
+				FlexShrink: core.NoShrink,
+			},
+		}
+	}
+	if emoji := noteEmoji(n.Icon); emoji != "" {
+		return core.Text{
+			Content:  emoji,
+			MaxLines: 1,
+			Style: core.Style{
+				Width:      core.Pt(size),
+				Height:     core.Pt(20),
+				FlexShrink: core.NoShrink,
+				FontSize:   size - 2,
+				LineHeight: 20,
+			},
+		}
+	}
+	icon := lucide.FileText
+	if !n.HasBody {
+		icon = lucide.Folder
+	} else if n.Canvas != "" {
+		icon = lucide.PanelsTopLeft
+	}
+	return ui.Icon(icon, size, colors.Muted)
 }
 
 func iconImagePath(n *library.Note) string {
@@ -77,6 +100,7 @@ func (a *application) loadNoteIcons() {
 	a.iconTicket++
 	ticket, root := a.iconTicket, a.model.Root
 	a.noteIcons = nil
+	a.bumpIcons()
 	var targets []string
 	var collect func([]*library.Note)
 	collect = func(notes []*library.Note) {
@@ -97,7 +121,7 @@ func (a *application) loadNoteIcons() {
 			return
 		}
 		defer lib.Close()
-		icons := map[string]*ui.Bitmap{}
+		icons := map[string]*decodedBitmap{}
 		for _, note := range targets {
 			data, err := lib.Resource(path.Join(note, "assets/icon.png"))
 			if err != nil {
@@ -110,12 +134,13 @@ func (a *application) loadNoteIcons() {
 		a.post(func() {
 			if ticket == a.iconTicket && root == a.model.Root {
 				a.noteIcons = icons
+				a.bumpIcons()
 			}
 		})
 	}()
 }
 
-func decodeNoteIcon(data []byte) *ui.Bitmap {
+func decodeNoteIcon(data []byte) *decodedBitmap {
 	if len(data) > 4<<20 {
 		return nil
 	}
@@ -140,5 +165,5 @@ func decodeNoteIcon(data []byte) *ui.Bitmap {
 			dst.Set(x, y, src.At(x*size.Width/w, y*size.Height/h))
 		}
 	}
-	return ui.NewBitmap(dst)
+	return newDecodedBitmap(dst)
 }

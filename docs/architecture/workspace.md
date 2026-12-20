@@ -1,75 +1,47 @@
 # Desktop workspace
 
-`cmd/locus` assembles the native application; `internal/workspace` owns asynchronous file projections and selection. Onevra supplies the sidebar Shell, virtual tree, command palette, and settings; MyGo supplies the Markdown view and the native WebView element. Product code does not duplicate their rendering or native bridges.
+`cmd/locus` assembles the NSGo desktop application; `internal/workspace` owns asynchronous scans and selection reads. NSGo provides the sidebar shell, virtual tree, command palette, dialogs, toasts, Markdown view, and WebView; `internal/ui` adds only Locus-specific views NSGo lacks (currently `GraphView`).
 
 ## Composition and navigation
 
-The initial and minimum window size is 980 × 820 logical pixels. The sidebar starts at 252 logical pixels and can be resized between 252 and 520 logical pixels. Shell applies the same limits when restoring a saved width. Shell owns collapse, resize, native materials, and titlebar controls. The content surface extends to the window top beneath Shell's floating header.
+The workspace uses NSGo's `ui.SidebarShell` for sidebar collapse, resizing, native materials, and the floating titlebar. Markdown articles scroll underneath the floating header so their generated atmosphere extends into the titlebar; scrolling down reveals a translucent header backdrop and border that clear at the top. Canvas and empty views inset below the header.
 
-Markdown's scroll viewport starts at the window top so its generated background also covers the titlebar region. The article's inner top padding reserves Shell's dynamic header height, and its scrollbar track starts 8 logical pixels below that header. Canvas and empty views instead inset their outer content below the header. Note and canvas pages fill the remaining content width and height without outer side or bottom margins.
+Without an open library, a standalone picker page replaces the shell while keeping Settings accessible. Opening a library restores the workspace without resetting sidebar presentation. When a library is open with no note selected, the reading pane stays blank.
 
-Markdown uses a centered reading column capped at 832 logical pixels, with 16-pixel horizontal padding and 22-pixel spacing between metadata and body. Its top starts 56 pixels from the article origin, accounting for the floating titlebar's reserved inset. Bottom padding is 56 pixels. These reading insets do not inset the canvas viewport.
+The sidebar houses a command-palette search trigger, back/forward history controls in the header slot, the virtual document tree, and a footer toolbar for Settings, the relation graph, MCP status, and theme switching. Header actions provide reference copying, external editor opening, folder reveal, the built-in Agent drawer toggle, and a trailing menu for icon upload and canvas export.
 
-Canvas summaries have 16-pixel horizontal and 12-pixel bottom padding, with no extra top padding beyond the floating header's reserved space, followed by a full-width, 1-pixel theme-colored divider above the canvas. Notes without a summary omit both the summary spacing and divider. With a library open but no note selected, the content area stays blank. Errors and confirmations appear as toasts.
+In-library `locus://` and relative note links navigate internally; HTTP, HTTPS, and mail links delegate to the OS; other schemes are ignored. Mouse back/forward buttons and keyboard shortcuts share the same history and action handlers, ignoring navigation while modal overlays are open.
 
-The main header presents the selected note title and its actions, with a terminal button immediately before the trailing More actions menu and available even without a selected note. Its 600 × 500 logical-pixel Popover contains only the built-in terminal view; see [terminal sessions](mcp.md#built-in-terminal). Once a Markdown article scrolls below its top, a theme-tinted MyGo glass background and a 1-pixel theme-colored bottom border appear behind the header. Both disappear on returning to the top. Switching notes or libraries resets the article scroll position.
+## Tree and icons
 
-A rectangular, non-interactive layer spans the full content width from its top edge through the header height, preserving the original control positions and spacing. The material blurs the article content behind it and follows light and dark themes. The header remains unpainted for canvases and when no note is selected.
+The virtual tree keys rows by library-relative paths so projections avoid rescanning the hierarchy during rendering. Rows and the header title share note icons: frontmatter Emoji, a decoded `assets/icon.png` thumbnail, or fallback icons for notes, organizing directories, and canvases, alongside optional Git modification dots.
 
-The sidebar presents a search-field-style button below its header that opens the command palette. Back and forward navigation is right-aligned in the sidebar header on the same row as Shell's collapse toggle, using Onevra's sidebar-header action slot. These actions disappear with the collapsed sidebar.
+Reserved PNG icons decode asynchronously through the library resource boundary after each scan, including external asset edits. Generation checks isolate stale results across library switches, and frame builders never read icon files directly. Invalid or missing icons fall back to the default icon.
 
-The search trigger follows Onevra's translucent text-field styling while remaining a button that opens the command palette. Its bottom toolbar places Settings and a compact relation-graph action on the left and an icon-only MCP status button immediately before the rightmost system, light, or dark theme menu. The graph action reuses the icon-button treatment with a smaller glyph, because Onevra fixes the icon size and the network glyph reads heavier than the settings and theme glyphs. MCP retains its status color, tooltip, and settings action. Refresh and the terminal remain available through commands and menus. Library opening remains available through settings, commands, and the native menu rather than a sidebar button or path label.
+## Async state and notices
 
-Visible `locus://` note links and relative links to existing projected notes navigate internally. HTTP, HTTPS, and mail links go to the operating system. Other destinations are not executed. Header buttons copy a reference, open the note in the selected editor, and open its directory.
+Each background scan or read opens its own rooted library handle behind generation tickets so superseded library switches or selections cannot overwrite newer state. Refreshes retain current content while rebuilding, re-verify the active selection, and reload its body.
 
-All notes have a trailing More actions menu with Upload icon, which opens a native PNG picker. Canvas notes also offer export, disabled until a canvas session is available and while an export is running. Upload captures the target note and library, performs image processing and writes in the background, and refreshes the projection on success. Cancellation leaves files unchanged. Skill installation is an explicit user action.
-
-The virtual tree uses library-relative paths as stable identities. A keyed projection avoids searching the entire hierarchy for every rendered row. Compact rows and the selected page title share note icons: frontmatter Emoji or a decoded reserved PNG, with document, organizing-folder, or canvas icons as fallback. Rows also show optional small, fixed-size Git modification dots.
-
-PNGs load asynchronously through the library resource boundary after each successful scan, including external asset changes. Generation checks isolate late results after library switches. Invalid or missing images retain the default icon. Decoding accepts PNGs up to 4 MiB and one million pixels, caches aspect-preserving 32-pixel thumbnails, and limits each projection to the first 512 image declarations. No image files are read during frame construction.
-
-The tree's scroll viewport reaches the sidebar edges. Content padding keeps rows visually inset without insetting the scrollbar. Selection loads a complete body in the background. Organizing directories have no body. Back and forward history stays window-local and skips invalidated paths. Library switches clear history and component selection while retaining each library’s tree expansion; see [presentation state](settings.md#presentation-state).
-
-Mouse back and forward side buttons delivered to the MyGo workspace surface use the same history, including when the sidebar is collapsed. They do not navigate behind Settings, command, image-preview, or library-picker dialogs. Side-button delivery over the native canvas browser remains dependent on the MyGo backend and requires separate acceptance testing.
-
-Menus, buttons, and shortcuts route to shared actions. Command/Ctrl+O opens a native directory picker, Command/Ctrl+F opens note/action search, Command/Ctrl+R or F5 refreshes, Command/Ctrl+, opens settings, Command/Ctrl+backtick toggles the built-in terminal, and Check for Updates… on the application menu and in the command palette opens Settings on About and checks. Native editing menu roles allow the focused browser/input to handle editing. Full browser/toolkit keyboard traversal remains subject to the MyGo WebView backend.
-
-## Async state
-
-Each background task opens an independent rooted handle. Scan and read tickets reject old results after library switches, selection changes, and clears. Refresh retains existing content while rebuilding, verifies selection against the new tree, and reloads the selected body. A refresh requested during scanning schedules a further reconciliation.
-
-Background tasks and event callbacks report outcomes through queued notices because only frame builders hold a UI context. The active page drains the queue into MyGo toasts. Shell renders them with Onevra's look at the top center, clearing the floating titlebar. MyGo manages timing, pausing, keyboard dismissal, and announcements.
-
-Multi-line errors use their first line as the title and the rest as the description. A model error reports once until it clears, so a failing scan or watcher does not repeat every frame. An old failed scan does not overwrite a newer library. Canvas load failures keep their in-place message in the canvas pane and also report a toast.
+Background workers report outcomes through a notice queue drained on the UI thread into NSGo's `ui.Toaster`. Model errors report once until cleared so persistent scan or watch failures do not repeat every frame. Canvas load errors appear both in-pane and as a toast.
 
 [Reading notes](reading.md) owns the Markdown view, article backgrounds, galleries, and attachments.
 
-### Relation graph
+## Relation graph
 
-A sidebar action beside Settings and the command palette open the relation graph as a full-window dialog over the workspace, like the image preview. It shows no title: the graph fills the window above a dimmed backdrop that covers Shell's floating header, and a display-options menu and close control float in the top trailing corner. The graph always uses the dark palette over the backdrop, independent of the workspace theme. Note-link navigation and double-clicking a node close the dialog and select that note. The graph action is disabled without a library.
+The relation graph opens as a full-window dialog over a dimmed backdrop, always using a dark palette independent of workspace theme so note groups stay distinct. `internal/ui` implements `GraphView` using NSGo's camera primitives for pan, zoom, and node dragging, while `cmd/locus` projects notes, links, and optional attachments.
 
-Nodes are notes with stable library-relative paths, grouped by their top-level directory. Edges combine the parent-to-child hierarchy, drawn faintly, with Markdown links between existing notes. The display-options menu can show a note's attachments: regular, non-hidden files directly inside its `assets/` directory except the reserved `icon.png`. Attachments appear as small yellow nodes joined to their owning note, keep the reserved `assets` group for layout while overriding its color, and are not openable. Note groups use saturated mid-tones and skip the attachment yellow hue, so a group can never be mistaken for a file. The choice survives restarts in presentation state. Link destinations resolve `locus://` addresses and library-relative paths that name a note directory or its `index.md`; images, autolinks, external URLs, fragments, traversal, and unsafe segments are ignored.
+Nodes represent notes grouped by top-level directory, joined by faint hierarchy edges and explicit Markdown links. An options menu optionally includes regular, non-hidden files directly in each note's `assets/` directory (excluding `icon.png`) as non-openable attachment nodes in a reserved color band; the toggle persists in presentation state. Double-clicking a note closes the dialog and navigates with history.
 
-Opening the graph resets the camera; dragging pans, the wheel or a pinch zooms around the pointer. A library with no notes renders an empty state rather than an error. Selecting a note records history like any other navigation.
+Link extraction and attachment listing run together in one background task per scan behind generation checks. Hierarchy nodes render immediately while link edges and attachments merge when ready, with projected graph data cached until inputs change.
 
-Link extraction reads note bodies in one background task per library scan, governed by the same ticket and generation checks as other asynchronous work. The same task lists attachment files through rooted, symlink-rejecting access. The hierarchy and nodes render immediately from the current projection, and link edges and attachments appear when the read finishes. Frame construction performs no file I/O, and the projected nodes and edges are cached until the model, attachment visibility, or link results change.
+## Agent drawer, canvas, and window lifecycle
 
-## Canvas and settings
+Toggling the Agent button opens a right-hand drawer beside the reading or canvas pane without disturbing note selection or draft state; see [Agent integration](mcp.md). Selecting a canvas note prepares resources off the UI thread and mounts NSGo's `core.WebView`; Settings keeps the live canvas mounted beneath the modal dialog, and leaving the note releases the session. See [Canvas](canvas.md).
 
-Canvas selection prepares resources in the background and creates the native browser on the UI thread outside rendering. Leaving closes it; the browser stays visible beneath the Settings dialog. Ordinary file watching updates note facts and canvas entry-point existence but does not rerun a live page's scripts. Refresh or reopening reruns the saved canvas. See [Canvas](canvas.md) for lifecycle and export details.
-
-Without a selected library, a standalone Shell replacement page prompts the user to open a library and keeps settings accessible. Selecting a library restores the workspace without changing its sidebar presentation. Settings opens in a modal dialog over either page, with a close button, Escape, and backdrop dismissal. Closing it retains the selected note and browser document. The command palette is a native overlay.
-
-Application startup uses a single-instance lock. A second invocation activates the retained window. On macOS, closing the main window saves presentation state. Packaged builds hide the retained window and stay active in the Dock. Development runs started through `go run` or `go tool mygo dev` exit so they leave no Dock activity.
-
-Dock activation or a second invocation restores a retained window with its workspace, canvas, and any running terminal session intact. File watching and MCP continue while hidden. Explicit Quit, including Command+Q, closes the window, releases services and sessions, and flushes settings. Other platforms exit when the last window closes. See [Settings and persistence](settings.md).
+Startup enforces single-instance activation so a second launch brings the existing window forward. On macOS, closing the main window saves presentation state; packaged builds hide the retained window while keeping watchers and MCP alive, whereas development runs exit cleanly. Explicit quit closes services, shuts down the Agent runtime, and flushes settings. Other platforms exit when the window closes; see [Settings and persistence](settings.md).
 
 ## Acceptance boundaries
 
-Headless tests exercise out-of-order task completion and removal or error handling. A headless test pins the development-versus-packaged close decision. A foreground-only macOS native lifecycle test (`LOCUS_NATIVE_FOREGROUND=1`) exercises close-to-hide, presentation saving, retained-window restoration, and cleanup when closing for quit in packaged-equivalent settings. Actual Dock clicks and menu or keyboard quit remain target-platform acceptance checks.
+Headless tests verify out-of-order task isolation, history, graph projection and caching, and the macOS development-versus-packaged close policy. Opt-in `nsgotest` smoke tests cover Markdown reading, galleries, atmosphere drawing, canvas WebView lifecycle, Settings retention, tree expansion, and macOS close-to-hide restoration.
 
-Opt-in native tests open temporary Markdown and template-canvas fixtures, verify real browser initialization and local fetch, execute DOM interaction, retain state across settings, and release the browser on departure.
-
-Graph tests cover hierarchy, link and attachment projection, cached rebuilds, the floating options menu, the fixed dark palette, the sidebar and command entries, the disabled state without a library, the empty state, and note opening. Native pan, zoom, node dragging, and double-click acceptance remain manual checks.
-
-Real acceptance still covers native picker interaction, long-list scrolling, tree keyboard paths, text selection, themes and languages, resizing, canvas input and overlays, accessibility, and close or reopen behavior. macOS checks do not establish Windows or Linux behavior. Sidebar ordering, font controls, and full window-bounds restoration are not implemented.
+Manual target-platform acceptance remains necessary for native file pickers, long-tree scrolling, keyboard and pointer traversal, accessibility, OS materials, graph gesture feel, and Windows or Linux execution. Sidebar sibling reordering, custom font controls, and full window-bounds restoration are not implemented.

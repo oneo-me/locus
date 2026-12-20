@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/locus/internal/preferences"
 )
 
@@ -14,55 +16,56 @@ func TestNativeTreeExpansionReopen(t *testing.T) {
 		t.Skip("requires a native desktop session")
 	}
 	root := t.TempDir()
-	for _, path := range []string{"parent/child/leaf", "other/leaf"} {
-		if err := os.MkdirAll(filepath.Join(root, path), 0700); err != nil {
+	for _, p := range []string{"parent/child/leaf", "other/leaf"} {
+		if err := os.MkdirAll(filepath.Join(root, p), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, path, "index.md"), []byte("Note"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, p, "index.md"), []byte("Note"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	otherRoot := t.TempDir()
 	statePath := filepath.Join(t.TempDir(), "state.yaml")
-	a := &application{cfg: preferences.Default(), statePath: statePath, stateWritable: true, hidden: nativeBackground()}
-	mygo.RunOnMain(func() { a.start(root) })
-	waitNative(t, func() bool { return a.treeRoot != "" && !a.model.Loading })
-	mygo.RunOnMain(func() {
-		a.tree.Open.Add("parent/child")
-		a.tree.Open.Add("other")
+
+	a := &application{cfg: preferences.Default(), statePath: statePath, stateWritable: true, historyIndex: -1}
+	appA := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.start(cx, root)
+		return a.root(cx)
+	}, nsgotest.Size(980, 820))
+	appA.WaitUntil(5*time.Second, func() bool { return a.treeRoot != "" && !a.model.Loading })
+	appA.Post(func() {
+		a.setExpanded("parent/child", true)
+		a.setExpanded("other", true)
 		a.focusNote("parent/child/leaf")
 		a.saveState()
-		a.shell.Window().Destroy()
 	})
+	appA.Settle()
+
 	state, err := preferences.LoadState(statePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &application{cfg: preferences.Default(), state: state, restore: true, hidden: nativeBackground()}
-	mygo.RunOnMain(func() { b.start(root) })
-	defer mygo.RunOnMain(func() { b.shell.Window().Destroy() })
-	waitNative(t, func() bool { return b.treeRoot != "" && !b.model.Loading && !b.restore })
-	mygo.RunOnMain(func() {
-		if b.tree.Open.Has("parent") || !b.tree.Open.Has("parent/child") || !b.tree.Open.Has("other") {
-			t.Error("native window did not restore saved expansion")
-		}
-		if b.model.Selected != "parent/child/leaf" || b.cursor != -1 {
-			t.Error("restoring hidden selection changed the tree")
-		}
-		b.shell.Window().Invalidate()
-		b.openLibrary(otherRoot)
-	})
-	waitNative(t, func() bool { return b.treeRoot != "" && !b.model.Loading })
-	mygo.RunOnMain(func() {
-		if b.tree.Open.Len() != 0 {
-			t.Error("library switch inherited expansion")
-		}
-		b.openLibrary(root)
-	})
-	waitNative(t, func() bool { return b.treeRoot == state.Library && !b.model.Loading })
-	mygo.RunOnMain(func() {
-		if b.tree.Open.Has("parent") || !b.tree.Open.Has("parent/child") || !b.tree.Open.Has("other") {
-			t.Error("switching back lost expansion")
-		}
-	})
+	b := &application{cfg: preferences.Default(), state: state, restore: true, historyIndex: -1}
+	appB := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		b.start(cx, root)
+		return b.root(cx)
+	}, nsgotest.Size(980, 820))
+	appB.WaitUntil(5*time.Second, func() bool { return b.treeRoot != "" && !b.model.Loading && !b.restore })
+
+	if b.isExpanded("parent") || !b.isExpanded("parent/child") || !b.isExpanded("other") {
+		t.Error("native window did not restore saved expansion")
+	}
+	if b.model.Selected != "parent/child/leaf" || b.cursor != -1 {
+		t.Error("restoring hidden selection changed the tree")
+	}
+	appB.Post(func() { b.openLibrary(otherRoot) })
+	appB.WaitUntil(5*time.Second, func() bool { return b.treeRoot != "" && !b.model.Loading })
+	if len(b.expanded) != 0 {
+		t.Error("library switch inherited expansion")
+	}
+	appB.Post(func() { b.openLibrary(root) })
+	appB.WaitUntil(5*time.Second, func() bool { return b.treeRoot == state.Library && !b.model.Loading })
+	if b.isExpanded("parent") || !b.isExpanded("parent/child") || !b.isExpanded("other") {
+		t.Error("switching back lost expansion")
+	}
 }

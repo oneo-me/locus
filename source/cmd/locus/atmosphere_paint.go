@@ -3,17 +3,78 @@ package main
 import (
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
 )
 
-// A narrow drawing boundary also lets tests verify submission size without
-// opening a native window or inspecting MyGo's private path representation.
+type atmosphereBounds struct {
+	X, Y, W, H float32
+}
+
+type atmosphereGradient struct {
+	From, To core.Color
+	Angle    float32
+}
+
+// A narrow drawing boundary lets tests verify submission size without opening
+// a native window or inspecting private path representations.
 type atmospherePainter interface {
-	Fill(ui.Rect, ui.Color, float32)
-	Stroke(ui.Rect, ui.Color, float32, float32)
-	FillGradient(ui.Rect, ui.LinearGradient, float32)
-	FillPath(*ui.Path, ui.Color)
-	StrokePath(*ui.Path, float32, ui.Color)
+	Fill(atmosphereBounds, core.Color, float32)
+	Stroke(atmosphereBounds, core.Color, float32, float32)
+	FillGradient(atmosphereBounds, atmosphereGradient, float32)
+	FillPath(*core.Path, core.Color)
+	StrokePath(*core.Path, float32, core.Color)
+}
+
+type drawingAtmospherePainter struct {
+	d *core.Drawing
+}
+
+func (p drawingAtmospherePainter) Fill(r atmosphereBounds, c core.Color, radius float32) {
+	p.d.SetFillColor(c)
+	if radius > 0 {
+		p.d.FillPath(new(core.Path).RoundRect(r.X, r.Y, r.W, r.H, radius), core.NonZero)
+		return
+	}
+	p.d.FillRect(r.X, r.Y, r.W, r.H)
+}
+
+func (p drawingAtmospherePainter) Stroke(r atmosphereBounds, c core.Color, radius, width float32) {
+	p.d.SetStrokeColor(c)
+	p.d.SetLineWidth(width)
+	if radius > 0 {
+		p.d.StrokePath(new(core.Path).RoundRect(r.X, r.Y, r.W, r.H, radius))
+		return
+	}
+	p.d.StrokeRect(r.X, r.Y, r.W, r.H)
+}
+
+func (p drawingAtmospherePainter) FillGradient(r atmosphereBounds, g atmosphereGradient, radius float32) {
+	// Angle 180 runs top to bottom from (X, Y) to (X, Y+H).
+	rad := float64(g.Angle) * math.Pi / 180
+	dx, dy := float32(math.Sin(rad)), float32(-math.Cos(rad))
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	halfX, halfY := r.W/2*dx, r.H/2*dy
+	grad := core.CanvasLinear(cx-halfX, cy-halfY, cx+halfX, cy+halfY,
+		core.GradientStop{Offset: 0, Color: g.From},
+		core.GradientStop{Offset: 1, Color: g.To},
+	)
+	p.d.SetFillGradient(grad)
+	if radius > 0 {
+		p.d.FillPath(new(core.Path).RoundRect(r.X, r.Y, r.W, r.H, radius), core.NonZero)
+		return
+	}
+	p.d.FillRect(r.X, r.Y, r.W, r.H)
+}
+
+func (p drawingAtmospherePainter) FillPath(path *core.Path, c core.Color) {
+	p.d.SetFillColor(c)
+	p.d.FillPath(path, core.NonZero)
+}
+
+func (p drawingAtmospherePainter) StrokePath(path *core.Path, width float32, c core.Color) {
+	p.d.SetStrokeColor(c)
+	p.d.SetLineWidth(width)
+	p.d.StrokePath(path)
 }
 
 func atmosphereVerticalFade(y float32) float32 {
@@ -52,19 +113,19 @@ func atmosphereGeometry(width float32) (origin, scale float32) {
 // The backdrop always starts at the article origin, not at the panel's inset,
 // and is 268 DIPs tall even for a short article. Only shapes use the 360x100
 // design coordinate system; texture spacing stays in physical layout DIPs.
-func (a noteAtmosphere) draw(p atmospherePainter, r ui.Rect) {
+func (a noteAtmosphere) draw(p atmospherePainter, r atmosphereBounds) {
 	if r.W <= 0 {
 		return
 	}
 	r.H = atmosphereHeight
-	p.FillGradient(r, ui.LinearGradient{From: a.wash.ui(), To: a.wash.opacity(0).ui(), Angle: 180}, 0)
+	p.FillGradient(r, atmosphereGradient{From: a.wash.ui(), To: a.wash.opacity(0).ui(), Angle: 180}, 0)
 	a.backdrop.draw(p, r)
 	origin, scale := atmosphereGeometry(r.W)
 	for _, s := range a.shapes {
 		s.draw(p, r.X+origin, r.Y, scale)
 	}
 }
-func (b atmosphereBackdrop) draw(p atmospherePainter, r ui.Rect) {
+func (b atmosphereBackdrop) draw(p atmospherePainter, r atmosphereBounds) {
 	if b.Kind == backdropNone {
 		return
 	}
@@ -72,8 +133,8 @@ func (b atmosphereBackdrop) draw(p atmospherePainter, r ui.Rect) {
 	if b.Kind == backdropDots {
 		for y := r.Y - spacing + b.OffsetY; y < r.Y+r.H; y += spacing {
 			for x := r.X - spacing + b.OffsetX; x < r.X+r.W; x += spacing {
-				var path ui.Path
-				path.Circle(x+b.Radius, y+b.Radius, b.Radius)
+				var path core.Path
+				path.Arc(x+b.Radius, y+b.Radius, b.Radius, 0, float32(2*math.Pi), false)
 				p.FillPath(&path, b.Color.opacity(atmosphereVerticalFade(y-r.Y)).ui())
 			}
 		}
@@ -86,10 +147,9 @@ func (b atmosphereBackdrop) draw(p atmospherePainter, r ui.Rect) {
 		if fade == 0 {
 			continue
 		}
-		// Keep each mask cell-sized. A rotated viewport-wide row has a huge
-		// bounding box and can evict glyph masks while the frame is painting.
+		// Keep each mask cell-sized.
 		for x := r.X - spacing*3 + b.OffsetX; x < r.X+r.W+spacing*3; x += spacing {
-			var path ui.Path
+			var path core.Path
 			if b.Kind == backdropWaves {
 				v := [5]atmospherePoint{rotate(x, y+spacing/2), rotate(x+spacing/4, y+spacing/2-b.Amplitude), rotate(x+spacing/2, y+spacing/2), rotate(x+spacing*3/4, y+spacing/2+b.Amplitude), rotate(x+spacing, y+spacing/2)}
 				path.MoveTo(v[0].X, v[0].Y).QuadTo(v[1].X, v[1].Y, v[2].X, v[2].Y).QuadTo(v[3].X, v[3].Y, v[4].X, v[4].Y)
@@ -137,7 +197,7 @@ func (s atmosphereShape) draw(p atmospherePainter, ox, oy, scale float32) {
 	case atmosphereDisk, atmosphereRing:
 		v := mapped(s.X-s.Radius, s.Y-s.Radius)
 		radius := s.Radius * scale
-		box := ui.Rect{X: v.X, Y: v.Y, W: radius * 2, H: radius * 2}
+		box := atmosphereBounds{X: v.X, Y: v.Y, W: radius * 2, H: radius * 2}
 		if s.Kind == atmosphereDisk {
 			p.Fill(box, color, radius)
 		} else {
@@ -147,7 +207,7 @@ func (s atmosphereShape) draw(p atmospherePainter, ox, oy, scale float32) {
 		v := mapped(s.X, s.Y)
 		center := atmospherePoint{v.X + s.Width*scale/2, v.Y + s.Height*scale/2}
 		corners := [4]atmospherePoint{v, {v.X + s.Width*scale, v.Y}, {v.X + s.Width*scale, v.Y + s.Height*scale}, {v.X, v.Y + s.Height*scale}}
-		var path ui.Path
+		var path core.Path
 		for i, v := range corners {
 			v = atmosphereRotate(v, center, s.Rotate)
 			if i == 0 {
@@ -158,14 +218,14 @@ func (s atmosphereShape) draw(p atmospherePainter, ox, oy, scale float32) {
 		}
 		// The reference deliberately ignores its generated radius and fills a
 		// rotated four-corner polygon. Rounding it would not match the old renderer.
-		path.Close()
+		path.ClosePath()
 		p.FillPath(&path, color)
 	case atmosphereArc:
 		center := mapped(s.X, s.Y)
 		path := atmosphereArcPath(center, s.Radius*scale, s.Start, s.Sweep)
 		p.StrokePath(&path, s.StrokeWidth*scale, color)
 	case atmosphereTriangle:
-		var path ui.Path
+		var path core.Path
 		for i, v := range s.Points {
 			v = mapped(v.X, v.Y)
 			if i == 0 {
@@ -174,15 +234,15 @@ func (s atmosphereShape) draw(p atmospherePainter, ox, oy, scale float32) {
 				path.LineTo(v.X, v.Y)
 			}
 		}
-		path.Close()
+		path.ClosePath()
 		p.FillPath(&path, color)
 	}
 }
 
-// MyGo has no SVG arc command. Split the same circular arc into <=90 degree
-// cubic Beziers, preserving its center, sweep, endpoints, and open stroke.
-func atmosphereArcPath(center atmospherePoint, radius, start, sweep float32) ui.Path {
-	var path ui.Path
+// Split the circular arc into <=90 degree cubic Beziers, preserving its center,
+// sweep, endpoints, and open stroke.
+func atmosphereArcPath(center atmospherePoint, radius, start, sweep float32) core.Path {
+	var path core.Path
 	angle := float64(start) * math.Pi / 180
 	count := int(math.Ceil(math.Abs(float64(sweep)) / 90))
 	if count == 0 {
@@ -200,7 +260,7 @@ func atmosphereArcPath(center atmospherePoint, radius, start, sweep float32) ui.
 		c1x, c1y := point(math.Cos(angle)-k*math.Sin(angle), math.Sin(angle)+k*math.Cos(angle))
 		c2x, c2y := point(math.Cos(next)+k*math.Sin(next), math.Sin(next)-k*math.Cos(next))
 		x, y = point(math.Cos(next), math.Sin(next))
-		path.CubeTo(c1x, c1y, c2x, c2y, x, y)
+		path.CubicTo(c1x, c1y, c2x, c2y, x, y)
 		angle = next
 	}
 	return path

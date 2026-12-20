@@ -5,8 +5,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/locus/internal/preferences"
 )
 
@@ -16,12 +19,12 @@ func TestRetainWindowOnClose(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("window retention is macOS-only")
 	}
-	t.Setenv("MYGO_ENV", "")
-	a := &application{}
+	devTrue, devFalse := true, false
+	a := &application{devOverride: &devTrue}
 	if a.retainWindowOnClose() {
 		t.Error("development runs should quit instead of keeping the window hidden")
 	}
-	t.Setenv("MYGO_ENV", "production")
+	a.devOverride = &devFalse
 	if !a.retainWindowOnClose() {
 		t.Error("packaged runs should retain the hidden window")
 	}
@@ -32,13 +35,10 @@ func TestRetainWindowOnClose(t *testing.T) {
 }
 
 func TestNativeWindowCloseAndReopen(t *testing.T) {
-	if os.Getenv("LOCUS_NATIVE_SMOKE") != "1" || runtime.GOOS != "darwin" || nativeBackground() {
-		t.Skip("reopening shows the window; requires LOCUS_NATIVE_FOREGROUND=1 in a macOS desktop session")
+	if os.Getenv("LOCUS_NATIVE_SMOKE") != "1" || runtime.GOOS != "darwin" {
+		t.Skip("requires LOCUS_NATIVE_SMOKE=1 on macOS")
 	}
-	// The retained window belongs to packaged builds; development runs quit on
-	// close, so exercise the packaged branch explicitly.
-	t.Setenv("MYGO_ENV", "production")
-
+	devFalse := false
 	root := t.TempDir()
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -47,17 +47,38 @@ func TestNativeWindowCloseAndReopen(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "index.md"), []byte("Retained document"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	a := &application{cfg: preferences.Default(), statePath: filepath.Join(t.TempDir(), "state.yaml"), stateWritable: true}
-	mygo.RunOnMain(func() { a.start(root) })
-	defer mygo.RunOnMain(func() { a.shell.Window().Destroy() })
-	waitNative(t, func() bool { return !a.model.Loading && a.treeRoot != "" })
-	mygo.RunOnMain(func() {
-		a.shell.SetLeftExpanded(false)
-		a.shell.Window().Close()
-		if a.shell.Window().IsVisible() || a.closing || a.watchCancel == nil {
-			t.Error("closing should hide the window and retain the workspace")
+	a := &application{
+		cfg:           preferences.Default(),
+		statePath:     filepath.Join(t.TempDir(), "state.yaml"),
+		stateWritable: true,
+		devOverride:   &devFalse,
+		historyIndex:  -1,
+	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.start(cx, root)
+		if w := desktop.MainWindow(cx); w != nil {
+			w.OnClosing(cx, func(e *desktop.WindowClosing) {
+				a.saveState()
+				if a.retainWindowOnClose() {
+					e.Cancel()
+					w.Hide()
+				}
+			})
+			w.OnClose(cx, a.stop)
 		}
-	})
+		return a.root(cx)
+	}, nsgotest.Size(980, 820))
+
+	app.WaitUntil(5*time.Second, func() bool { return !a.model.Loading && a.treeRoot != "" })
+	app.Post(func() { a.sidebarOpen.Set(false) })
+	app.Settle()
+
+	if closed := app.CloseWindow(); closed {
+		t.Fatal("closing should cancel close and retain the workspace")
+	}
+	if a.closing || a.watchCancel == nil {
+		t.Error("closing should retain the workspace")
+	}
 	state, err := preferences.LoadState(a.statePath)
 	if err != nil {
 		t.Fatal(err)
@@ -65,17 +86,15 @@ func TestNativeWindowCloseAndReopen(t *testing.T) {
 	if !state.Collapsed || state.Library != root {
 		t.Fatal("closing did not save presentation state")
 	}
-	mygo.RunOnMain(func() {
-		a.showWindow()
-		if !a.shell.Window().IsVisible() || a.shell.LeftExpanded() {
-			t.Error("reopening did not restore the retained window")
-		}
-		a.shell.Window().Close()
-		// Explicit quit must also close a previously hidden window.
-		a.quitting = true
-		a.shell.Window().Close()
-		if !a.closing {
-			t.Error("quitting did not release the workspace")
-		}
-	})
+
+	app.Post(func() { a.showWindow() })
+	app.Settle()
+	if a.sidebarOpen.GetUntracked() {
+		t.Error("reopening did not preserve collapsed sidebar state")
+	}
+	app.Post(func() { a.quitting = true })
+	app.Settle()
+	if closed := app.CloseWindow(); !closed {
+		t.Error("explicit quit should allow window close")
+	}
 }

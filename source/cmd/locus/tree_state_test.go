@@ -5,7 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/oneo-me/locus/internal/library"
 	"github.com/oneo-me/locus/internal/preferences"
 )
@@ -15,10 +16,10 @@ func expansionFixture(root string) *application {
 	a.cfg.Language = "english"
 	a.model.Root = root
 	a.model.Notes = []*library.Note{
-		{Path: "parent", Children: []*library.Note{
-			{Path: "parent/child", Children: []*library.Note{{Path: "parent/child/leaf"}}},
+		{Path: "parent", Title: "Parent", Children: []*library.Note{
+			{Path: "parent/child", Title: "Child", Children: []*library.Note{{Path: "parent/child/leaf", Title: "Leaf"}}},
 		}},
-		{Path: "other", Children: []*library.Note{{Path: "other/leaf"}}},
+		{Path: "other", Title: "Other", Children: []*library.Note{{Path: "other/leaf", Title: "Other leaf"}}},
 	}
 	a.resetTree()
 	return a
@@ -27,8 +28,8 @@ func expansionFixture(root string) *application {
 func TestTreeExpansionRoundTrip(t *testing.T) {
 	a := expansionFixture("/library/one")
 	a.restoreTreeExpansion()
-	a.tree.Open.Add("parent/child") // Retain a hidden child's state.
-	a.tree.Open.Add("other")
+	a.setExpanded("parent/child", true) // Retain a hidden child's state.
+	a.setExpanded("other", true)
 	a.rememberTreeExpansion()
 	path := filepath.Join(t.TempDir(), "state.yaml")
 	if err := preferences.SaveState(path, a.state); err != nil {
@@ -41,15 +42,15 @@ func TestTreeExpansionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.restoreTreeExpansion()
-	if b.tree.Open.Has("parent") || !b.tree.Open.Has("parent/child") || !b.tree.Open.Has("other") {
+	if b.isExpanded("parent") || !b.isExpanded("parent/child") || !b.isExpanded("other") {
 		t.Fatal("expansion was not restored exactly")
 	}
 	b.focusNote("parent/child/leaf")
-	if b.tree.Open.Has("parent") || b.cursor != -1 || b.model.Selected != "parent/child/leaf" {
+	if b.isExpanded("parent") || b.cursor != -1 || b.model.Selected != "parent/child/leaf" {
 		t.Fatal("restoring selection opened a collapsed ancestor")
 	}
 	b.selectNote("parent/child/leaf")
-	if !b.tree.Open.Has("parent") || b.cursor != 2 {
+	if !b.isExpanded("parent") || b.cursor != 2 {
 		t.Fatal("explicit navigation must reveal the note")
 	}
 }
@@ -57,25 +58,25 @@ func TestTreeExpansionRoundTrip(t *testing.T) {
 func TestTreeExpansionLibraryIsolationAndRefresh(t *testing.T) {
 	a := expansionFixture("/library/one")
 	a.restoreTreeExpansion()
-	a.tree.Open.Add("parent")
-	a.tree.Open.Add("parent/child")
+	a.setExpanded("parent", true)
+	a.setExpanded("parent/child", true)
 	a.rememberTreeExpansion()
 	a.resetTree()
 	a.model.Root = "/library/two"
 	a.restoreTreeExpansion()
-	if a.tree.Open.Len() != 0 {
+	if len(a.expanded) != 0 {
 		t.Fatal("another library inherited expansion")
 	}
 	a.rememberTreeExpansion() // All collapsed is a saved state.
 	a.resetTree()
 	a.model.Root = "/library/one"
 	a.restoreTreeExpansion()
-	if !a.tree.Open.Has("parent") || !a.tree.Open.Has("parent/child") {
+	if !a.isExpanded("parent") || !a.isExpanded("parent/child") {
 		t.Fatal("switching back lost expansion")
 	}
 	a.model.Notes[0].Children[0].Children = nil
 	a.restoreTreeExpansion()
-	if !a.tree.Open.Has("parent") || a.tree.Open.Has("parent/child") {
+	if !a.isExpanded("parent") || a.isExpanded("parent/child") {
 		t.Fatal("refresh did not retain valid branches and discard removed branches")
 	}
 	a.rememberTreeExpansion()
@@ -93,15 +94,18 @@ func TestTreeExpansionLibraryIsolationAndRefresh(t *testing.T) {
 func TestTreeKeyboardExpansionPersists(t *testing.T) {
 	a := expansionFixture("/library")
 	a.restoreTreeExpansion()
-	a.cursor = 0
-	tt := ui.NewTester(a.left, 252, 600)
-	tt.Click("Document tree")
-	tt.Key(0, ui.KeyRight)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return a.left(cx)
+	}, nsgotest.Size(252, 600))
+
+	app.Press("text:Parent")
+	app.Key("right")
 	a.rememberTreeExpansion()
-	if !a.tree.Open.Has("parent") {
+	if !a.isExpanded("parent") {
 		t.Fatal("keyboard did not expand parent")
 	}
-	tt.Key(0, ui.KeyLeft)
+	app.Key("left")
 	a.rememberTreeExpansion()
 	if len(a.state.ExpandedNodes[a.model.Root]) != 0 {
 		t.Fatal("keyboard collapse was not saved")

@@ -5,12 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/library"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
@@ -90,7 +89,7 @@ func prepareAttachments(source string) map[string]attachmentBlock {
 	blocks := map[string]attachmentBlock{}
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if block, ok := n.(*ast.FencedCodeBlock); entering && ok && string(block.Language(data)) == "attachments" {
-			code := string(block.Lines().Value(data))
+			code := normalizeFenceCode(string(block.Lines().Value(data)))
 			blocks[code] = parseAttachments(code)
 		}
 		return ast.WalkContinue, nil
@@ -98,31 +97,81 @@ func prepareAttachments(source string) map[string]attachmentBlock {
 	return blocks
 }
 
-func (a *application) renderAttachments(c *ui.Context, block *markdown.CodeBlockView) {
-	parsed, ok := a.attachmentBlocks[block.Code()]
-	ui.Column(c).Key(fmt.Sprintf("attachments-%d", block.Index)).FillWidth().MinWidth(0).Gap(2).Children(func() {
-		if !ok || parsed.invalid {
-			components.Text(c, a.text("Could not show attachments")).TextColor(c.Theme().Danger)
-			components.Text(c, a.text("Use only assets/filename links with matching filenames.")).Wrap()
-			return
+func (a *application) renderAttachments(cx *core.Scope, code string) core.Node {
+	colors := ui.ColorsOf(cx)
+	key := normalizeFenceCode(code)
+	parsed, ok := a.attachmentBlocks[key]
+	if !ok {
+		parsed = parseAttachments(key)
+	}
+	if parsed.invalid {
+		return core.View{
+			Style: core.Style{Width: core.Pct(100), MinWidth: core.Pt(0), Gap: 2},
+			Children: []core.Node{
+				core.Text{
+					Content:   a.msg().CouldNotShowAttachments(),
+					Style:     ui.TypeBody,
+					StyleFunc: ui.Colored(colors.Danger),
+				},
+				core.Text{
+					Content:   a.msg().UseOnlyAssetsLinks(),
+					Style:     ui.TypeCaption,
+					StyleFunc: ui.Colored(colors.Muted),
+				},
+			},
 		}
-		for i, item := range parsed.items {
-			ui.Column(c).Key(fmt.Sprint(i)).FillWidth().MinWidth(0).Children(func() {
-				components.Button(c, "", components.ButtonOutline).Label(item.name).FillWidth().MinWidth(0).Justify(ui.Start).Gap(8).OnClick(func() {
-					a.revealAttachment(item)
-				}).Children(func() {
-					components.Icon(c, lucide.File()).Size(16, 16)
-					components.Text(c, item.name).MinWidth(0).Wrap()
-				})
-			})
-		}
-	})
+	}
+	rows := make([]core.Node, 0, len(parsed.items))
+	for _, item := range parsed.items {
+		item := item
+		rows = append(rows, ui.Press{
+			Label: item.name,
+			Scale: 0.99,
+			Style: core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyStart,
+				Gap:            8,
+				Width:          core.Pct(100),
+				MinWidth:       core.Pt(0),
+				MinHeight:      core.Pt(32),
+				Padding:        core.Symmetric(6, 12),
+				CornerRadius:   8,
+				BorderCurve:    core.BorderCurveContinuous,
+				BorderWidth:    1,
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					BorderColor: colors.Border(),
+					Background:  colors.Field(),
+				}
+			},
+			OnPress: func() { a.revealAttachment(item) },
+			Children: []core.Node{
+				ui.Icon(lucide.File, 16, colors.Muted),
+				core.Text{
+					Content:   item.name,
+					Style:     ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}),
+					StyleFunc: ui.Colored(colors.Text),
+				},
+			},
+		})
+	}
+	return core.View{
+		Style: core.Style{
+			Width:    core.Pct(100),
+			MinWidth: core.Pt(0),
+			Gap:      4,
+		},
+		Children: rows,
+	}
 }
 
 func (a *application) revealAttachment(item attachmentItem) {
 	root, note := a.model.Root, a.model.Selected
 	go func() {
 		lib, err := library.Open(root)
+		var target string
 		if err == nil {
 			var notePath string
 			notePath, err = lib.ResolvePath(note)
@@ -130,16 +179,24 @@ func (a *application) revealAttachment(item attachmentItem) {
 				err = fmt.Errorf("attachment is missing or unsafe: %s", item.name)
 			}
 			if err == nil {
-				mygo.Shell.ShowItemInFolder(filepath.Join(notePath, filepath.FromSlash(item.resource)))
+				target = filepath.Join(notePath, filepath.FromSlash(item.resource))
 			}
 			lib.Close()
 		}
-		if err != nil {
-			a.post(func() {
+		a.post(func() {
+			if err != nil {
 				if a.model.Root == root && a.model.Selected == note {
 					a.errorNotice(err.Error())
 				}
-			})
-		}
+				return
+			}
+			if a.cx != nil && !a.cx.Disposed() {
+				desktop.RevealFile(a.cx, target, func(revealErr error) {
+					if revealErr != nil {
+						a.errorNotice(revealErr.Error())
+					}
+				})
+			}
+		})
 	}()
 }

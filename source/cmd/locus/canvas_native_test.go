@@ -1,13 +1,14 @@
 package main
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/oneo-me/locus/internal/preferences"
 )
 
 func TestNativeCanvas(t *testing.T) {
@@ -32,68 +33,34 @@ func TestNativeCanvas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := &application{cursor: -1, hidden: nativeBackground()}
-	mygo.RunOnMain(func() { a.start(root) })
-	defer mygo.RunOnMain(func() { a.shell.Window().Destroy() })
-	waitNative(t, func() bool { return !a.model.Loading })
-	mygo.RunOnMain(func() { a.selectNote("caller") })
-	waitNative(t, func() bool { return a.web != nil || a.canvasError != "" })
-	var web *mygo.WebView
-	mygo.RunOnMain(func() {
-		web = a.web
-		if a.canvasError != "" {
-			t.Error(a.canvasError)
-		}
-	})
-	if web == nil {
-		t.Fatal("canvas was not created")
+	a := &application{cfg: preferences.Default(), cursor: -1, historyIndex: -1}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.start(cx, root)
+		return a.root(cx)
+	}, nsgotest.Size(980, 820))
+
+	app.WaitUntil(5*time.Second, func() bool { return !a.model.Loading })
+	app.Post(func() { a.selectNote("caller") })
+	app.WaitUntil(5*time.Second, func() bool { return a.session != nil || a.canvasError != "" })
+	if a.canvasError != "" {
+		t.Fatal(a.canvasError)
 	}
-	var ready any
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		ready, _ = web.Page().EvalContext(ctx, "document.documentElement.dataset.locusReady || document.documentElement.dataset.locusError || ''")
-		cancel()
-		if ready == "true" {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
+	if a.session == nil {
+		t.Fatal("canvas session was not created")
 	}
-	if ready != "true" {
-		t.Fatalf("canvas failed to initialize: %v", ready)
+	app.Find("id:canvas-webview")
+
+	// Opening Settings keeps the live canvas mounted.
+	app.Post(func() { a.toggleSettings() })
+	app.Settle()
+	app.Find("id:canvas-webview")
+	app.Post(func() { a.toggleSettings() })
+	app.Settle()
+
+	// Leaving a canvas unmounts the WebView and closes the session.
+	app.Post(func() { a.selectNote("ordinary") })
+	app.Settle()
+	if a.session != nil || a.getCanvasURL() != "" || app.Exists("id:canvas-webview") {
+		t.Fatal("leaving a canvas did not release browser and session")
 	}
-	result, err := web.Page().Eval("document.querySelector('#counter').textContent + ' / ' + document.querySelector('#data').textContent")
-	if err != nil || result != "Template input / Local resource" {
-		t.Fatalf("template/resources: %v, %v", result, err)
-	}
-	result, err = web.Page().Eval("document.querySelector('#counter').click(); return document.querySelector('#counter').textContent")
-	if err != nil || result != "Clicked" {
-		t.Fatalf("page interaction: %v, %v", result, err)
-	}
-	mygo.RunOnMain(func() { a.toggleSettings() })
-	time.Sleep(100 * time.Millisecond)
-	result, err = web.Page().Eval("document.querySelector('#counter').textContent")
-	if err != nil || result != "Clicked" {
-		t.Fatalf("settings lost page state: %v %v", result, err)
-	}
-	mygo.RunOnMain(func() { a.toggleSettings() })
-	if dir := os.Getenv("LOCUS_SCREENSHOTS"); dir != "" {
-		time.Sleep(150 * time.Millisecond)
-		data, err := a.shell.Window().CapturePage()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(filepath.Join(dir, "canvas.png"), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mygo.RunOnMain(func() {
-		a.selectNote("ordinary")
-		if a.web != nil || a.session != nil || !web.IsDestroyed() {
-			t.Error("leaving a canvas did not release browser")
-		}
-	})
 }

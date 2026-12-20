@@ -1,199 +1,109 @@
-# Interface copy. Message IDs stay stable when English wording changes.
-locus.about:
-  other: "정보"
-locus.agent:
-  other: "Agent"
-locus.agents:
-  other: "Agent"
-locus.appearance:
-  other: "모양"
-locus.application:
-  other: "애플리케이션"
-locus.apply_connection:
-  other: "연결 적용"
-locus.automatic_checks_description:
-  other: "Locus는 하루에 한 번 확인하고 새 버전이 있으면 알려 줍니다."
-locus.back:
-  other: "뒤로"
-locus.check_for_updates:
-  other: "업데이트 확인…"
-locus.check_for_updates_automatically:
-  other: "자동으로 업데이트 확인"
-locus.check_for_updates_button:
-  other: "업데이트 확인"
-locus.checking:
-  other: "확인 중…"
-locus.checking_for_updates:
-  other: "업데이트 확인 중…"
-locus.choose_a_library:
-  other: "노트 라이브러리 선택"
-locus.close:
-  other: "닫기"
-locus.close_settings:
-  other: "설정 닫기"
-locus.copy_reference:
-  other: "참조 복사"
-locus.could_not_show_attachments:
-  other: "첨부 파일을 표시할 수 없습니다"
-locus.dark:
-  other: "다크"
-locus.default:
-  other: "기본값"
-locus.development_build:
-  other: "개발 빌드"
-locus.download_and_install:
-  other: "다운로드 및 설치"
-locus.download_and_install_updates_automatically:
-  other: "자동으로 업데이트 다운로드 및 설치"
-locus.downloading_update:
-  other: "업데이트 다운로드 중…"
-locus.edit_note:
-  other: "노트 편집"
-locus.editor:
-  other: "편집기"
-locus.enable_read_only_discovery:
-  other: "읽기 전용 탐색 사용"
-locus.export_canvas:
-  other: "캔버스 내보내기"
-locus.export_directory:
-  other: "내보내기 폴더"
-locus.exported:
-  other: "내보냄"
-locus.file:
-  other: "파일"
-locus.forward:
-  other: "앞으로"
-locus.general:
-  other: "일반"
-locus.icon_updated:
-  other: "아이콘을 업데이트했습니다"
-locus.icon_upload_failed:
-  other: "아이콘 업로드 실패"
-locus.image_unavailable:
-  other: "이미지를 사용할 수 없음"
-locus.include_at_least_one_image:
-  other: "갤러리에 이미지를 하나 이상 추가하세요."
-locus.include_only_local_images:
-  other: "갤러리에는 대체 텍스트가 있는 로컬 이미지만 포함할 수 있습니다."
-locus.install_authoring_skill:
-  other: "작성 스킬 설치"
-locus.install_authoring_skill_globally:
-  other: "작성 스킬을 전역으로 설치"
-locus.install_globally:
-  other: "전역으로 설치"
-locus.install_in_library:
-  other: "라이브러리에 설치"
-locus.integrations:
-  other: "연동"
-locus.language:
-  other: "언어"
-locus.last_checked:
-  other: "마지막 확인"
-locus.library:
-  other: "라이브러리"
-locus.light:
-  other: "라이트"
-locus.loading:
-  other: "불러오는 중…"
-locus.modified_files:
-  other: "수정된 파일"
-locus.more_actions:
-  other: "기타 동작"
-locus.new_version:
-  other: "새 버전"
-locus.new_version_available:
-  other: "새 버전을 사용할 수 있습니다."
-locus.no_matching_settings:
-  other: "일치하는 설정이 없습니다."
-locus.no_notes:
-  other: "표시할 노트가 없습니다."
-locus.no_visible_notes:
-  other: "표시할 노트가 없습니다. 노트는 index.md가 있는 디렉터리입니다."
-locus.none:
-  other: "없음(Shell만)"
-locus.not_checked_yet:
-  other: "아직 확인하지 않음"
-locus.open_a_markdown_library:
-  other: "Markdown 라이브러리를 열어 읽기를 시작하세요."
-locus.open_agent:
-  other: "Agent 열기"
-locus.open_directory:
-  other: "폴더 열기"
-locus.open_library:
-  other: "라이브러리 열기"
-locus.port:
-  other: "포트"
-locus.refresh:
-  other: "새로 고침"
-locus.relation_graph:
-  other: "관계 그래프"
-locus.relation_graph_options:
-  other: "관계 그래프 옵션"
-locus.release_history:
-  other: "릴리스 기록"
-locus.release_notes:
-  other: "릴리스 노트"
-locus.restart:
-  other: "다시 시작"
-locus.restart_to_finish_updating:
-  other: "Locus를 다시 시작하면 업데이트가 완료됩니다."
-locus.restart_to_update:
-  other: "다시 시작하여 업데이트"
-locus.search_notes:
-  other: "노트 검색"
-locus.search_results:
-  other: "검색 결과"
-locus.search_settings:
-  other: "설정 검색"
-locus.search_settings_placeholder:
-  other: "설정 검색…"
-locus.select_a_note:
-  other: "사이드바에서 노트를 선택하세요."
-locus.select_library:
-  other: "라이브러리 선택"
-locus.settings:
-  other: "설정"
-locus.settings_category:
-  other: "설정 범주"
-locus.shell:
-  other: "Shell"
-locus.show_attachments:
-  other: "첨부 파일 표시"
-locus.skill_installed:
-  other: "스킬을 설치했습니다"
-locus.software_update:
-  other: "소프트웨어 업데이트"
-locus.status:
-  other: "상태"
-locus.stopped:
-  other: "중지됨"
-locus.system:
-  other: "시스템 따름"
-locus.terminal:
-  other: "터미널"
-locus.terminal_panel:
-  other: "터미널 패널"
-locus.theme:
-  other: "테마"
-locus.this_build_does_not_update_itself:
-  other: "이 빌드는 자동으로 업데이트할 수 없습니다."
-locus.up_to_date:
-  other: "Locus가 최신 버전입니다."
-locus.update_details:
-  other: "자세히"
-locus.update_failed:
-  other: "업데이트 실패"
-locus.updates:
-  other: "업데이트"
-locus.updates_install_in_background:
-  other: "백그라운드에서 찾은 업데이트는 묻지 않고 설치되며 다음 실행 시 적용됩니다."
-locus.upload_icon:
-  other: "아이콘 업로드"
-locus.use_only_assets_links:
-  other: "assets/파일 이름 형식의 링크만 사용하고, 링크 텍스트는 파일 이름과 같아야 합니다."
-locus.version:
-  other: "버전"
-locus.view:
-  other: "보기"
-locus.visual_studio_code:
-  other: "VS Code"
+# Interface copy. Generated into catalog_gen.go by `go tool nsgo i18n`.
+about: "정보"
+agent: "Agent"
+agentPanel: "Agent 패널"
+agentPlaceholder: "노트에 대해 질문하세요…"
+agents: "Agent"
+apiKey: "API 키"
+apiURL: "API URL"
+appearance: "모양"
+application: "애플리케이션"
+applyConnection: "연결 적용"
+automaticChecksDescription: "Locus는 하루에 한 번 확인하고 새 버전이 있으면 알려 줍니다."
+back: "뒤로"
+checkForUpdates: "업데이트 확인…"
+checkForUpdatesAutomatically: "자동으로 업데이트 확인"
+checkForUpdatesButton: "업데이트 확인"
+checking: "확인 중…"
+checkingForUpdates: "업데이트 확인 중…"
+chooseALibrary: "노트 라이브러리 선택"
+close: "닫기"
+closeSettings: "설정 닫기"
+configureAgent: "대화를 시작하려면 설정에서 OpenAI 호환 API URL, API 키 및 모델을 구성하세요."
+copyReference: "참조 복사"
+couldNotShowAttachments: "첨부 파일을 표시할 수 없습니다"
+dark: "다크"
+developmentBuild: "개발 빌드"
+downloadAndInstall: "다운로드 및 설치"
+downloadAndInstallUpdatesAutomatically: "자동으로 업데이트 다운로드 및 설치"
+downloadingUpdate: "업데이트 다운로드 중…"
+editNote: "노트 편집"
+editor: "편집기"
+enableReadOnlyDiscovery: "읽기 전용 탐색 사용"
+exportCanvas: "캔버스 내보내기"
+exportDirectory: "내보내기 폴더"
+exported: "내보냄"
+file: "파일"
+forward: "앞으로"
+general: "일반"
+iconUpdated: "아이콘을 업데이트했습니다"
+iconUploadFailed: "아이콘 업로드 실패"
+imageUnavailable: "이미지를 사용할 수 없음"
+includeAtLeastOneImage: "갤러리에 이미지를 하나 이상 추가하세요."
+includeOnlyLocalImages: "갤러리에는 대체 텍스트가 있는 로컬 이미지만 포함할 수 있습니다."
+installAuthoringSkill: "작성 스킬 설치"
+installAuthoringSkillGlobally: "작성 스킬을 전역으로 설치"
+installGlobally: "전역으로 설치"
+installInLibrary: "라이브러리에 설치"
+integrations: "연동"
+jumpToLatest: "최신으로 이동"
+language: "언어"
+lastChecked: "마지막 확인"
+library: "라이브러리"
+light: "라이트"
+loading: "불러오는 중…"
+model: "모델"
+modifiedFiles: "수정된 파일"
+moreActions: "기타 동작"
+newConversation: "새 대화"
+newVersion: "새 버전"
+newVersionAvailable: "새 버전을 사용할 수 있습니다."
+noMatchingSettings: "일치하는 설정이 없습니다."
+noNotes: "표시할 노트가 없습니다."
+noVisibleNotes: "표시할 노트가 없습니다. 노트는 index.md가 있는 디렉터리입니다."
+notCheckedYet: "아직 확인하지 않음"
+openAMarkdownLibrary: "Markdown 라이브러리를 열어 읽기를 시작하세요."
+openAgentSettings: "Agent 설정 열기"
+openDirectory: "폴더 열기"
+openLibrary: "라이브러리 열기"
+port: "포트"
+refresh: "새로 고침"
+relationGraph: "관계 그래프"
+relationGraphOptions: "관계 그래프 옵션"
+releaseHistory: "릴리스 기록"
+releaseNotes: "릴리스 노트"
+restart: "다시 시작"
+restartToFinishUpdating: "Locus를 다시 시작하면 업데이트가 완료됩니다."
+restartToUpdate: "다시 시작하여 업데이트"
+searchNotes: "노트 검색"
+searchResults: "검색 결과"
+searchSettings: "설정 검색"
+searchSettingsPlaceholder: "설정 검색…"
+selectANote: "사이드바에서 노트를 선택하세요."
+selectLibrary: "라이브러리 선택"
+send: "보내기"
+settings: "설정"
+settingsCategory: "설정 범주"
+showAttachments: "첨부 파일 표시"
+skillInstalled: "스킬을 설치했습니다"
+softwareUpdate: "소프트웨어 업데이트"
+status: "상태"
+stop: "중지"
+stopped: "중지됨"
+system: "시스템 따름"
+theme: "테마"
+thisBuildDoesNotUpdateItself: "이 빌드는 자동으로 업데이트할 수 없습니다."
+thought: "생각"
+toolActivity: "도구"
+upToDate: "Locus가 최신 버전입니다."
+updateDetails: "자세히"
+updateFailed: "업데이트 실패"
+updates: "업데이트"
+updatesInstallInBackground: "백그라운드에서 찾은 업데이트는 묻지 않고 설치되며 다음 실행 시 적용됩니다."
+uploadIcon: "아이콘 업로드"
+useOnlyAssetsLinks: "assets/파일 이름 형식의 링크만 사용하고, 링크 텍스트는 파일 이름과 같아야 합니다."
+version: "버전"
+view: "보기"
+visualStudioCode: "VS Code"
+worked: "완료됨"
+working: "작업 중…"

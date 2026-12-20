@@ -7,7 +7,9 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/library"
 	"github.com/oneo-me/locus/internal/preferences"
 )
@@ -54,40 +56,59 @@ func TestDecodeNoteIcon(t *testing.T) {
 func TestSidebarNoteIcons(t *testing.T) {
 	a := &application{cfg: preferences.Default()}
 	a.cfg.Language = "english"
+	a.model.Root = "library"
 	a.model.Notes = []*library.Note{
 		{Path: "emoji", Title: "Emoji note", HasBody: true, Icon: "👩🏽‍💻"},
 		{Path: "image", Title: "Image note", HasBody: true, Icon: "assets/icon.png"},
 		{Path: "missing", Title: "Missing icon", HasBody: true, Icon: "assets/icon.png"},
 	}
-	a.noteIcons = map[string]*ui.Bitmap{"image": decodeNoteIcon(iconPNG(t, 32, 32))}
+	a.noteIcons = map[string]*decodedBitmap{"image": decodeNoteIcon(iconPNG(t, 32, 32))}
 	a.resetTree()
-	tt := ui.NewTester(a.left, 252, 600)
-	if !tt.HasText("👩🏽‍💻") {
-		t.Fatal("missing emoji")
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.ensureScope(cx)
+		return a.left(cx)
+	}, nsgotest.Size(252, 600))
+
+	if !hasText(app, "👩🏽‍💻") {
+		t.Fatalf("missing emoji in sidebar: %v", app.Texts())
 	}
 	for _, n := range a.model.Notes {
-		if !tt.HasText(n.Title) {
+		if !hasText(app, n.Title) {
 			t.Fatalf("lost row %s", n.Path)
 		}
 	}
-	if icon, ok := tt.Find("Note icon"); !ok || icon.W != 14 || icon.H != 14 {
-		t.Fatalf("expected 14-pixel sidebar icon: %+v", icon)
+	icon := app.Find("label:Note icon")
+	if icon.Frame.Size.Width != 14 || icon.Frame.Size.Height != 14 {
+		t.Fatalf("expected 14-pixel sidebar icon: %+v", icon.Frame)
 	}
+
 	a.model.Selected = "emoji"
-	title := ui.NewTester(a.title, 650, 48)
-	if !title.HasText("👩🏽‍💻") || !title.HasText("Emoji note") {
-		t.Fatal("title lost note icon")
+	titleApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.cx = nil
+		a.rev = nil
+		a.iconsRev = nil
+		a.ensureScope(cx)
+		return core.View{Style: ui.FillRest, Children: []core.Node{a.title(cx)}}
+	}, nsgotest.Size(650, 48))
+	if !hasText(titleApp, "👩🏽‍💻") || !hasText(titleApp, "Emoji note") {
+		t.Fatalf("title lost note icon: %v", titleApp.Texts())
 	}
-	a.model.Selected = "image"
-	title = ui.NewTester(a.title, 650, 48)
-	icon, ok := title.Find("Note icon")
-	if !ok || icon.W != 16 || icon.H != 16 {
-		t.Fatalf("expected unchanged 16-pixel title icon: %+v", icon)
+
+	titleApp.Post(func() {
+		a.model.Selected = "image"
+		a.invalidate()
+	})
+	titleApp.Settle()
+	titleIcon := titleApp.Find("label:Note icon")
+	if titleIcon.Frame.Size.Width != 16 || titleIcon.Frame.Size.Height != 16 {
+		t.Fatalf("expected unchanged 16-pixel title icon: %+v", titleIcon.Frame)
 	}
-	label, ok := title.Find("Image note")
-	if !ok || label.X-(icon.X+icon.W) != 8 {
-		t.Fatalf("expected 8-pixel icon/title gap: icon=%+v title=%+v", icon, label)
+	label := titleApp.Find("text:Image note")
+	if gap := label.Frame.Origin.X - (titleIcon.Frame.Origin.X + titleIcon.Frame.Size.Width); gap != 8 {
+		t.Fatalf("expected 8-pixel icon/title gap: got %v (icon=%+v title=%+v)", gap, titleIcon.Frame, label.Frame)
 	}
+
 	n := &library.Note{Path: "note", HasBody: true}
 	for _, value := range []string{"assets/icon.png", "icon.png"} {
 		n.Icon = value

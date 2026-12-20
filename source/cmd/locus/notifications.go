@@ -3,18 +3,15 @@ package main
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
+	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// notice is one toast waiting for the next frame. Onevra builds toasts from a
-// UI Context, which only frame builders hold, so background tasks and event
-// callbacks queue outcomes here and the active page drains the queue while it
-// builds.
+// notice is a toast queued before the UI scope mounts or awaiting flush into
+// the Toaster.
 type notice struct {
 	title       string
 	description string
-	kind        string
+	kind        ui.ToastType
 	action      string
 	onAction    func()
 }
@@ -29,7 +26,8 @@ func (a *application) errorNotice(message string) {
 	if i := strings.IndexByte(message, '\n'); i >= 0 {
 		title, description = message[:i], strings.TrimSpace(message[i+1:])
 	}
-	a.notices = append(a.notices, notice{title: title, description: description, kind: components.ToastError})
+	a.notices = append(a.notices, notice{title: title, description: description, kind: ui.ToastError})
+	a.flushNotices()
 	a.invalidate()
 }
 
@@ -38,34 +36,44 @@ func (a *application) successNotice(message string) {
 	if message == "" {
 		return
 	}
-	a.notices = append(a.notices, notice{title: message, kind: components.ToastSuccess})
+	a.notices = append(a.notices, notice{title: message, kind: ui.ToastSuccess})
+	a.flushNotices()
 	a.invalidate()
 }
 
 // actionNotice queues a toast that stays until the user closes it or runs
 // its action, for outcomes that ask the user to do something.
 func (a *application) actionNotice(title, description, action string, onAction func()) {
-	a.notices = append(a.notices, notice{title: title, description: description, action: action, onAction: onAction})
+	a.notices = append(a.notices, notice{title: title, description: description, kind: ui.ToastInfo, action: action, onAction: onAction})
+	a.flushNotices()
 	a.invalidate()
 }
 
-// flushNotices adds the queued toasts to the current frame. Shell builds the
-// toast viewport after the page, so a toast queued earlier in the same frame
-// appears immediately; one queued while building waits for the next frame.
-func (a *application) flushNotices(c *ui.Context) {
+// flushNotices delivers queued notices to the NSGo Toaster once mounted.
+func (a *application) flushNotices() {
+	if a.toaster == nil || a.cx == nil || a.cx.Disposed() {
+		return
+	}
 	for _, n := range a.notices {
-		toast := ui.Toast{ID: n.title, Title: n.title, Description: n.description, Type: n.kind}
-		if n.action != "" {
-			toast.Action, toast.OnAction, toast.Timeout = n.action, n.onAction, -1
+		content := ui.ToastContent{
+			ID:          n.title,
+			Type:        n.kind,
+			Title:       n.title,
+			Description: n.description,
 		}
-		c.AddToast(toast)
+		if n.action != "" {
+			content.Action = n.action
+			content.OnAction = n.onAction
+			content.Duration = -1
+		}
+		a.toaster.Show(content)
 	}
 	a.notices = a.notices[:0]
 }
 
-// invalidate asks for a frame unless the window is already gone.
+// invalidate notifies reactive bindings that application state changed.
 func (a *application) invalidate() {
-	if a.shell != nil && !a.closing {
-		a.shell.Window().Invalidate()
+	if a.rev != nil && !a.closing && (a.cx == nil || !a.cx.Disposed()) {
+		a.rev.Update(func(n int) int { return n + 1 })
 	}
 }

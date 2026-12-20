@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	stdraw "image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
@@ -14,7 +15,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/library"
 	"golang.org/x/image/draw"
 )
@@ -30,6 +33,41 @@ const (
 	imageMinPixels   = 250_000
 )
 
+type decodedBitmap struct {
+	source core.ImageSource
+	width  int
+	height int
+}
+
+func (b *decodedBitmap) Size() (int, int) {
+	if b == nil {
+		return 0, 0
+	}
+	return b.width, b.height
+}
+
+func newDecodedBitmap(img image.Image) *decodedBitmap {
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	rgba, ok := img.(*image.RGBA)
+	if !ok || rgba.Bounds().Min != (image.Point{}) {
+		rgba = image.NewRGBA(image.Rect(0, 0, w, h))
+		stdraw.Draw(rgba, rgba.Bounds(), img, bounds.Min, stdraw.Src)
+	}
+	return &decodedBitmap{
+		source: core.ImageSource{
+			Pixels: rgba,
+			Frozen: true,
+			Size:   core.Size{Width: core.Points(w), Height: core.Points(h)},
+		},
+		width:  w,
+		height: h,
+	}
+}
+
 func resourcePath(note, target string) (string, error) {
 	if strings.HasPrefix(target, "locus://") {
 		return library.DecodeResource(strings.TrimPrefix(target, "locus://"))
@@ -41,9 +79,8 @@ func resourcePath(note, target string) (string, error) {
 	if u.Scheme != "" || u.Host != "" {
 		return "", nil
 	}
-	// Decode the whole destination, not EscapedPath: MyGo passes the
-	// destination as written, and a file name may contain # or ?. Percent
-	// escapes still decode exactly once.
+	// Decode the whole destination, not EscapedPath: file names may contain #
+	// or ?. Percent escapes still decode exactly once.
 	decoded, err := url.PathUnescape(target)
 	if err != nil {
 		return "", err
@@ -51,6 +88,7 @@ func resourcePath(note, target string) (string, error) {
 	p := path.Join(note, decoded)
 	return library.DecodeResource(strings.TrimPrefix(library.Address(p), "locus://"))
 }
+
 func (a *application) loadImages() {
 	key := a.model.Root + "\x00" + a.model.Selected + "\x00" + a.model.Document.Body
 	if key == a.imageKey {
@@ -60,6 +98,7 @@ func (a *application) loadImages() {
 	root, note, body := a.model.Root, a.model.Selected, a.model.Document.Body
 	a.images = nil
 	a.galleryPreviewOpen = false
+	a.bumpImages()
 	ready := make(chan struct{})
 	a.imageMu.Lock()
 	a.imageTicket++
@@ -72,7 +111,7 @@ func (a *application) loadImages() {
 		return
 	}
 	go func() {
-		images := map[string]*ui.Bitmap{}
+		images := map[string]*decodedBitmap{}
 		pixels := int64(0)
 		lib, err := library.Open(root)
 		if err != nil {
@@ -131,6 +170,7 @@ func (a *application) loadImages() {
 		a.post(func() {
 			if ticket == a.imageTicket {
 				a.images = images
+				a.bumpImages()
 			}
 		})
 	}()
@@ -139,14 +179,7 @@ func (a *application) loadImages() {
 // decodeGalleryImage returns a bitmap for a local image, scaling it down to
 // limit pixels when the source is larger so that full-resolution photos still
 // appear. It reports the pixels the bitmap retains.
-func decodeGalleryImage(data []byte, source, limit int64) (*ui.Bitmap, int64, error) {
-	if source <= limit {
-		bitmap, err := ui.DecodeBitmap(data)
-		if err != nil {
-			return nil, 0, err
-		}
-		return bitmap, source, nil
-	}
+func decodeGalleryImage(data []byte, source, limit int64) (*decodedBitmap, int64, error) {
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, err
@@ -157,15 +190,26 @@ func decodeGalleryImage(data []byte, source, limit int64) (*ui.Bitmap, int64, er
 	if w <= 0 || h <= 0 {
 		return nil, 0, errors.New("image has no pixels")
 	}
+	if int64(w)*int64(h) <= limit && source <= limit {
+		bm := newDecodedBitmap(src)
+		if bm == nil {
+			return nil, 0, errors.New("image has no pixels")
+		}
+		return bm, int64(w) * int64(h), nil
+	}
 	scale := math.Sqrt(float64(limit) / (float64(w) * float64(h)))
 	dw, dh := max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
 	dst := image.NewNRGBA(image.Rect(0, 0, dw, dh))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, bounds, draw.Src, nil)
-	return ui.NewBitmap(dst), int64(dw) * int64(dh), nil
+	bm := newDecodedBitmap(dst)
+	if bm == nil {
+		return nil, 0, errors.New("image has no pixels")
+	}
+	return bm, int64(dw) * int64(dh), nil
 }
 
 // orientedImage presents a decoded image upright, as its EXIF orientation
-// says, so scaled pictures match ui.DecodeBitmap's presentation.
+// says, so scaled pictures match native presentation.
 type orientedImage struct {
 	img image.Image
 	o   int
@@ -265,22 +309,62 @@ func tiffOrientation(t []byte) int {
 	return 0
 }
 
-// loadMarkdownImage resolves a Markdown image through the note's shared,
-// bounded loader. MyGo calls it on its own goroutine, so it waits for the
-// current generation and returns the decoded bitmap instead of loading files
-// during frame construction.
-func (a *application) loadMarkdownImage(target string) (ui.ImageSource, error) {
-	a.imageMu.Lock()
-	ready := a.imageReady
-	a.imageMu.Unlock()
-	if ready != nil {
-		<-ready
-	}
-	a.imageMu.Lock()
-	bitmap := a.imageLoad[target]
-	a.imageMu.Unlock()
-	if bitmap == nil {
-		return nil, errors.New("image unavailable")
-	}
-	return bitmap, nil
+// renderMarkdownImage resolves Markdown images from the note's bounded local
+// image cache without performing file I/O during frame construction.
+func (a *application) renderMarkdownImage(cx *core.Scope, img textview.Image) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		a.trackImages()
+		bm := a.images[img.Src]
+		if bm != nil {
+			w, h := bm.Size()
+			style := core.Style{
+				MaxWidth:     core.Pct(100),
+				AlignSelf:    core.AlignStart,
+				CornerRadius: ui.RadiusControl,
+				Width:        img.Width,
+				Height:       img.Height,
+			}
+			if w > 0 && h > 0 {
+				style.AspectRatio = float32(w) / float32(h)
+				if style.Width.IsAuto() && style.Height.IsAuto() {
+					style.Width = core.Pt(core.Points(w))
+				}
+			}
+			return core.Image{
+				Source:     bm.source,
+				ResizeMode: core.Contain,
+				Label:      img.Alt,
+				Style:      style,
+			}
+		}
+		if u, err := url.Parse(img.Src); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+			natural := core.NewSignal(cx, core.Size{})
+			return core.Image{
+				Source:     core.Src(img.Src),
+				ResizeMode: core.Contain,
+				Label:      img.Alt,
+				OnLoad:     natural.Set,
+				StyleFunc: func() core.Style {
+					s := core.Style{MaxWidth: core.Pct(100), AlignSelf: core.AlignStart, CornerRadius: ui.RadiusControl, Width: img.Width, Height: img.Height}
+					if n := natural.Get(); n.Width > 0 && n.Height > 0 {
+						s.AspectRatio = float32(n.Width / n.Height)
+						if s.Width.IsAuto() && s.Height.IsAuto() {
+							s.Width = core.Pt(n.Width)
+						}
+					}
+					return s
+				},
+			}
+		}
+		label := img.Alt
+		if label == "" {
+			label = a.msg().ImageUnavailable()
+		}
+		return core.Text{
+			Content:   label,
+			Style:     ui.TypeCaption,
+			StyleFunc: ui.Colored(colors.Muted),
+		}
+	})
 }

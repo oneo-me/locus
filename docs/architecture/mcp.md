@@ -1,55 +1,35 @@
 # Agent integration
 
-The app coordinates read-only MCP discovery, explicit skill installation, and built-in terminal sessions. These are separate capabilities: enabling MCP does not launch an Agent. The desktop hosts the terminal; external Agent CLIs own authentication, model calls, permissions, and their own session semantics.
+Locus separates three Agent capabilities: a built-in OpenAI-compatible Agent drawer, an optional read-only MCP server for external Agents, and explicit installation of the bundled authoring skill. None of these launches an external terminal or Agent CLI, and enabling MCP does not start the built-in Agent.
 
-## Discovery and transport
+## Built-in Agent
 
-`internal/discovery` uses the official Go MCP SDK and Streamable HTTP at `/mcp`. Each service captures one library root. It is disabled by default and always binds loopback at `127.0.0.1:<port>`, defaulting to port 2301. Settings exposes only the port, so other machines cannot reach the endpoint.
+`internal/agent` hosts a minimal OpenAI-compatible Agent using `nsgo-agio`'s built-in Chat API driver, while `cmd/locus` renders the right-hand Agent drawer with `nsgo-agio/chatview` and NSGo's chat components. Settings → Agents exposes only `API URL` (defaulting to `https://api.openai.com/v1`), `API Key`, and `Model`.
 
-The service exposes only:
+The runtime initializes lazily on the first open of the Agent drawer when a library is open and both `API Key` and `Model` are configured. No upstream API call or model session runs on startup or until the user sends a message. Conversation sessions persist under `~/.locus/agent-sessions/`.
 
-- `list_articles`: direct child notes and organizing directories; default limit 50, maximum 200; a numeric opaque-to-clients cursor returns the next page.
-- `resolve_article`: visible note lookup by literal relative path or `locus://` address, optionally ending in `/index.md`.
-- `search_articles`: case-insensitive substring matching over visible note paths, titles, summaries, and bodies; default limit 20, maximum 100, bounded body excerpts.
+Each runtime binds to the active library root, appends the embedded `SKILL.md` guide to its system prompt, and runs a dedicated loopback MCP tool server exposing four read-only tools: `list_articles`, `search_articles`, `resolve_article`, and `read_article`. Every tool delegates to `internal/discovery` and `internal/library`'s rooted filesystem boundaries.
 
-Responses identify navigation paths and real absolute file/directory paths. Organizing directories have no body file. Each call scans current content; MCP has no content-write tools, content-transfer service, or documentation Resources capability. Clients must have access to the returned local files and use their own tools to edit them. The bundled skill owns authoring guidance.
+Editing Agent settings updates the active runtime's model configuration in place without losing the open conversation. Switching libraries or quitting closes the runtime and shuts down its loopback MCP server.
 
-HTTP requests are bounded and protected against cross-origin browser requests. Host validation allows localhost and loopback addresses, rejecting arbitrary hostnames and unrelated IPs. SDK localhost protection remains enabled. There is no wildcard CORS policy. Stateless transport does not retain client sessions across calls. Disabling, changing the library, or applying connection settings closes the old listener before creating a new server. Failures appear in settings; listening is not described as running before bind succeeds.
+## External MCP discovery
+
+`internal/discovery` provides an optional, disabled-by-default MCP server for external Agents using the official Go MCP SDK over stateless Streamable HTTP at `/mcp`. It always binds loopback (`127.0.0.1:<port>`, default `2301`), keeping the endpoint local to the machine.
+
+The server exposes only `list_articles`, `resolve_article`, and `search_articles`, returning navigation paths and real absolute file or directory paths. Organizing directories carry no body file. Because MCP has no write tools or content-transfer endpoints, external clients inspect and edit notes with their own filesystem tools.
+
+HTTP requests enforce bounded sizes, Host validation limited to localhost/loopback addresses, SDK localhost protection, and no wildcard CORS policy. Disabling MCP, switching libraries, or applying a new port closes the previous listener before starting a new one, surfacing bind failures in Settings.
 
 ## Skill installation
 
-The desktop app resolves MyGo's resource directory and passes it to `internal/skills`, which reads the skill and references from `skills/locus/`. The source files live in `source/resources/skills/`. MyGo copies that directory into the app; the skill is not embedded in the executable. Missing resources fail installation rather than creating an empty skill.
+`source/resources/skills/locus/` is embedded inside the Go binary via `//go:embed` (`resources.LocusSkillFS`), so skill installation works identically across `go run`, `go tool nsgo dev`, and packaged apps without external payload directories.
 
-Installation targets the selected library or the home directory's `.agents/skills/locus`. It creates a copy, not a symlink back to the source tree. Existing targets are refused, including earlier copies and symlinks; the user must move them before reinstalling. Redirected `.agents` or `skills` parents are rejected.
+`internal/skills` copies the embedded skill explicitly to `<library>/.agents/skills/locus` or `~/.agents/skills/locus`. It refuses existing files, directories, or symlinks at the target and rejects symlinked `.agents` or `skills` parents.
 
-The installer stages resource files, reserves a previously absent destination, then moves entries into it. It does not claim a multi-file transaction: publication failures may leave an incomplete new directory and report its path for inspection. It never merges into an existing installation or cleans up other skill locations automatically. Moving the app does not invalidate installed copies; updates require explicit reinstallation.
-
-## Built-in terminal
-
-The titlebar terminal button, immediately left of More actions when that menu is present, opens a 600 × 500 logical-pixel Onevra Popover containing only the terminal view. It uses the same MyGo terminal component as Onevra’s terminal gallery, with a real PTY and the libghostty-vt emulator. Locus does not implement terminal rendering or a native bridge. Opening the popover initially starts the configured Agent through the selected shell in the library directory, only after explicit user activation; selecting None for Agent starts only the shell.
-
-While a session is being created or its process is alive, the header button pulses with a repeating keyframe sequence: the icon warms toward the accent color and a rounded accent outline fades in and out. The pulse stops when creation fails, the process exits (including a failure that retains its output), or the session closes; Reduce Motion keeps the accent icon and outline without movement. The indicator therefore keeps a terminal that was left running behind a dismissed popover visible from any page.
-
-The Agents settings category offers Default, zsh, bash, fish, sh, and PowerShell on Unix. Windows offers Default, PowerShell variants, and cmd. Agent choices include Codex, Claude Code, OpenCode, pi, Gemini CLI, and Aider. These programs must already be installed.
-
-Default shell-only sessions use MyGo’s platform shell discovery. Agent launches use the configured shell or the environment’s supported default shell. Unsupported defaults produce a visible error. Explicit shell launches resolve the executable before PTY creation, preferring PATH and then a matching absolute `SHELL` path.
-
-On macOS, lookup also checks standard Homebrew, MacPorts, and system binary directories, so a Finder launch can find an installed shell with a minimal PATH. Explicit paths remain authoritative. A missing shell is an error, not a switch to another shell. Unix shells load an interactive login configuration, invoke the Agent through the shell so aliases and functions apply, and exit with its status. PowerShell and cmd run the Agent without keeping a shell after it exits. Library paths are a working directory, never text inside a shell command.
-
-Changing a selection in Settings saves a preference without executing it. The next terminal activation replaces the current session with the new selection. Exit status 0, or interrupt status 130, releases the terminal and closes the popover. Reopening starts a new session. Any other exit status keeps the terminal and its output, including a missing command or a PTY startup failure.
-
-Hiding and reopening a failed terminal retries. Ctrl+C is delivered to the program. It closes the popover only when the program exits, not when the Agent only cancels a task. Reopening after a creation error retries. Hiding the popover with its button, Escape, an outside click, or Settings keeps the process and output. Switching libraries and quitting close the session. There is one session per window, and it is not restored after restart. The MyGo terminal handles exit output, input, selection, copying, pasting, and resizing.
-
-Native loading occurs off the UI thread. A generation guard disposes of late results after replacement, library changes, or shutdown. Exit notifications return to the UI thread and check session identity, so a previous process cannot dismiss a replacement. Each session records its own exit, so the running indicator stops even when a nonzero status retains the terminal.
-
-The popover stays empty while loading. A creation error appears in its place, and reopening retries. MyGo bundles the native emulator from Onevra’s plugin manifest. A direct `go run` may download that emulator into MyGo’s cache on first use.
+The installer stages files into a temporary directory, reserves the absent destination, and moves entries into place. It does not claim a multi-file transaction: partial publication failures report the destination path for inspection. Installed copies stay independent of app moves and update only when reinstalled.
 
 ## Verification
 
-Tests cover discovery paths, notes that still carry legacy archive metadata, pagination, search, real MCP client and HTTP calls, the tool inventory, and Host/Origin rejection. Installer tests verify copied content, refusal of an existing target, and rejection of a redirected parent.
+Unit tests cover built-in Agent runtime lifecycle, config updates, rooted `read_article` and discovery tools, and drawer UI states (unconfigured, error, ready, new conversation) using fake HTTP/backend fixtures without contacting live APIs. Discovery tests cover pagination, search, real MCP client calls, and Host/Origin rejection; skill tests verify copied files and target/parent safety checks.
 
-Shell-function fixtures check login-shell invocation and success, failure, and interrupt statuses without calling an installed Agent. Terminal tests check launch arguments, unknown commands, popover size and dismissal, settings choices, header order, the running indicator, and stale completions and exit notifications. They do not launch an Agent.
-
-An opt-in native test renders the terminal from a connection fixture in light and dark themes. It keeps the session across dismissal, closes it on a library change, and dismisses the popover when the connection exits, without launching a shell or Agent. Further native tests use a controlled shell fixture: success and interrupt dismiss the terminal, and a nonzero failure keeps the output. They never launch an Agent.
-
-Permissions, actual shell and Agent interaction, selected-shell startup files, Windows PTYs, and client skill reloading require user acceptance. See [MCP access](../mcp.md) for client setup and [Development checks](../build.md#development-checks) for automated commands.
+Live OpenAI-compatible endpoint compatibility, external Agent workflows, and external client skill reloading require manual verification. See [MCP access](../mcp.md) for client setup and [Development checks](../build.md#development-checks) for automated commands.

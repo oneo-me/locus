@@ -6,6 +6,22 @@ import (
 	"github.com/oneo-me/locus/internal/library"
 )
 
+func (a *application) isExpanded(p string) bool {
+	return a.expanded[p]
+}
+
+func (a *application) setExpanded(p string, open bool) {
+	if a.expanded == nil {
+		a.expanded = map[string]bool{}
+	}
+	if open {
+		a.expanded[p] = true
+	} else {
+		delete(a.expanded, p)
+	}
+	a.bumpTree()
+}
+
 // Only a successfully loaded library owns the live tree's expansion state.
 // Closing during an initial scan or a failed open must preserve its saved state.
 func (a *application) rememberTreeExpansion() {
@@ -15,16 +31,24 @@ func (a *application) rememberTreeExpansion() {
 	if a.state.ExpandedNodes == nil {
 		a.state.ExpandedNodes = make(map[string][]string)
 	}
-	paths := slices.Collect(a.tree.Open.All())
+	var paths []string
+	for p, open := range a.expanded {
+		if open {
+			paths = append(paths, p)
+		}
+	}
 	slices.Sort(paths)
 	a.state.ExpandedNodes[a.treeRoot] = paths
 }
 
 func (a *application) restoreTreeExpansion() {
+	if a.expanded == nil {
+		a.expanded = map[string]bool{}
+	}
 	if a.treeRoot != a.model.Root {
-		a.tree.Open.Clear()
+		clear(a.expanded)
 		for _, path := range a.state.ExpandedNodes[a.model.Root] {
-			a.tree.Open.Add(path)
+			a.expanded[path] = true
 		}
 		a.treeRoot = a.model.Root
 	}
@@ -40,9 +64,10 @@ func (a *application) restoreTreeExpansion() {
 		}
 	}
 	walk(a.model.Notes)
-	for path := range a.tree.Open.All() {
+	for path := range a.expanded {
 		if !branches[path] {
-			a.tree.Open.Remove(path)
+			delete(a.expanded, path)
 		}
 	}
+	a.bumpTree()
 }
