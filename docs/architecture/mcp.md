@@ -1,6 +1,6 @@
 # Agent integration
 
-Locus separates three Agent capabilities: a built-in OpenAI-compatible Agent drawer, an optional read-only MCP server for external Agents, and explicit installation of the bundled authoring skill. None of these launches an external terminal or Agent CLI, and enabling MCP does not start the built-in Agent.
+Locus separates two Agent capabilities: a built-in OpenAI-compatible Agent drawer that carries its own skill and library tools, and an optional read-only MCP server for external Agents. Neither launches an external terminal or Agent CLI, and enabling MCP does not start the built-in Agent.
 
 ## Built-in Agent
 
@@ -8,7 +8,9 @@ Locus separates three Agent capabilities: a built-in OpenAI-compatible Agent dra
 
 The runtime initializes lazily on the first open of the Agent drawer when a library is open and both `API Key` and `Model` are configured. No upstream API call or model session runs on startup or until the user sends a message. Conversation sessions persist under `~/.locus/agent-sessions/`.
 
-Each runtime binds to the active library root, appends the embedded `SKILL.md` guide to its system prompt, and runs a dedicated loopback MCP tool server exposing four read-only tools: `list_articles`, `search_articles`, `resolve_article`, and `read_article`. Every tool delegates to `internal/discovery` and `internal/library`'s rooted filesystem boundaries.
+Each runtime binds to the active library root and hands `nsgo-agio` everything the Agent needs for its sessions alone: the bundled authoring skill and a dedicated loopback MCP tool server. Nothing is installed into the library, a global skill directory, or another client's configuration. The tool server exposes four read-only tools: `list_articles`, `search_articles`, `resolve_article`, and `read_article`. Every tool delegates to `internal/discovery` and `internal/library`'s rooted filesystem boundaries.
+
+The skill in `source/resources/skills/locus/` is embedded in the Go binary, but the Agent reads skills from disk, so each runtime start replaces the copy under `~/.locus/agent-skills/`. That keeps it matched to the running build and lets the Agent open the skill's reference files on demand; edits to the copy do not survive.
 
 Editing Agent settings updates the active runtime's model configuration in place without losing the open conversation. Switching libraries or quitting closes the runtime and shuts down its loopback MCP server.
 
@@ -20,16 +22,8 @@ The server exposes only `list_articles`, `resolve_article`, and `search_articles
 
 HTTP requests enforce bounded sizes, Host validation limited to localhost/loopback addresses, SDK localhost protection, and no wildcard CORS policy. Disabling MCP, switching libraries, or applying a new port closes the previous listener before starting a new one, surfacing bind failures in Settings.
 
-## Skill installation
-
-`source/resources/skills/locus/` is embedded inside the Go binary via `//go:embed` (`resources.LocusSkillFS`), so skill installation works identically across `go run`, `go tool nsgo dev`, and packaged apps without external payload directories.
-
-`internal/skills` copies the embedded skill explicitly to `<library>/.agents/skills/locus` or `~/.agents/skills/locus`. It refuses existing files, directories, or symlinks at the target and rejects symlinked `.agents` or `skills` parents.
-
-The installer stages files into a temporary directory, reserves the absent destination, and moves entries into place. It does not claim a multi-file transaction: partial publication failures report the destination path for inspection. Installed copies stay independent of app moves and update only when reinstalled.
-
 ## Verification
 
-Unit tests cover built-in Agent runtime lifecycle, config updates, rooted `read_article` and discovery tools, and drawer UI states (unconfigured, error, ready, new conversation) using fake HTTP/backend fixtures without contacting live APIs. Discovery tests cover pagination, search, real MCP client calls, and Host/Origin rejection; skill tests verify copied files and target/parent safety checks.
+Unit tests cover built-in Agent runtime lifecycle, config updates, the skill and tools offered to the model, rooted `read_article` and discovery tools, and drawer UI states (unconfigured, error, ready, new conversation) using fake HTTP/backend fixtures without contacting live APIs. Discovery tests cover pagination, search, real MCP client calls, and Host/Origin rejection.
 
-Live OpenAI-compatible endpoint compatibility, external Agent workflows, and external client skill reloading require manual verification. See [MCP access](../mcp.md) for client setup and [Development checks](../build.md#development-checks) for automated commands.
+Live OpenAI-compatible endpoint compatibility and external Agent workflows require manual verification. See [MCP access](../mcp.md) for client setup and [Development checks](../build.md#development-checks) for automated commands.

@@ -61,13 +61,15 @@ func (a *application) ensureAgentReady() {
 				_ = a.agentRuntime.Close()
 				a.agentRuntime = nil
 			}
-			var sessionsDir string
+			var sessionsDir, skillsDir string
 			if a.dataDir != "" {
 				sessionsDir = filepath.Join(a.dataDir, "agent-sessions")
+				skillsDir = filepath.Join(a.dataDir, "agent-skills")
 			}
 			rt, err := locusagent.New(locusagent.Options{
 				LibraryDir:  a.model.Root,
 				SessionsDir: sessionsDir,
+				SkillsDir:   skillsDir,
 				Config:      a.cfg.Agent,
 				HTTPClient:  a.agentClient,
 			})

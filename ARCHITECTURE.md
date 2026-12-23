@@ -12,9 +12,8 @@ Locus is a local-first Markdown notebook built in Go with NSGo and `nsgo-agio`. 
 | `source/internal/workspace/` | Asynchronous library scans, note reads, selected document state, and generation-based stale-result isolation |
 | `source/internal/canvas/` | HTML/JSON canvas resolution, custom-scheme resource router, bootstrap/CSP injection, and ZIP snapshot export |
 | `source/internal/discovery/` | Optional read-only loopback MCP server (`list_articles`, `resolve_article`, `search_articles`) for external Agents |
-| `source/internal/agent/` | Built-in `nsgo-agio` OpenAI-compatible Agent runtime and its rooted read-only library MCP tools |
+| `source/internal/agent/` | Built-in `nsgo-agio` OpenAI-compatible Agent runtime with its bundled skill and rooted read-only library MCP tools |
 | `source/internal/preferences/` | YAML configuration and presentation state persistence, atomic replacement, external-edit detection, and ordered writer |
-| `source/internal/skills/` | Explicit, non-overwriting installation of the embedded authoring skill into a library or home directory |
 | `source/internal/ui/` | Locus-specific NSGo views not supplied by NSGo itself (currently `GraphView`) |
 | `source/resources/` | Embedded authoring skill (`skills/locus/`) shipped inside the Go binary via `//go:embed` |
 | `website/` | Standalone static React Router official website; independent of the Go module (see [Official website](docs/website.md)) |
@@ -34,7 +33,7 @@ Locus is a local-first Markdown notebook built in Go with NSGo and `nsgo-agio`. 
 
 **Reading and canvases.** Selecting a Markdown note loads its body and decodes local images and icons off the UI thread for NSGo's Markdown view. Selecting a canvas note prepares a session in the background and mounts `core.WebView` on the `locus-canvas` scheme; Settings overlays keep the live WebView mounted, and leaving the note unmounts it and releases its origin.
 
-**Built-in Agent and external MCP.** Opening the right-hand Agent drawer initializes an `nsgo-agio` runtime bound to the open library on demand, passing the configured OpenAI-compatible model, embedded authoring guide, and loopback read-only library tools. Independently, enabling MCP in Settings runs a stateless Streamable HTTP server on loopback so external Agents can locate real note files and edit them with their own tools.
+**Built-in Agent and external MCP.** Opening the right-hand Agent drawer initializes an `nsgo-agio` runtime bound to the open library on demand, passing the configured OpenAI-compatible model, bundled authoring skill, and loopback read-only library tools. Independently, enabling MCP in Settings runs a stateless Streamable HTTP server on loopback so external Agents can locate real note files and edit them with their own tools.
 
 **Persistence and window lifecycle.** Preference changes flow through a single ordered background writer that checks for external edits before atomic replacement. Presentation state writes on window close and quit. On macOS, packaged builds hide the retained window on close while keeping watchers and services alive; development runs exit cleanly.
 
@@ -47,7 +46,7 @@ Locus is a local-first Markdown notebook built in Go with NSGo and `nsgo-agio`. 
 | `~/.locus/state.yaml` | Active library/selection, per-library tree expansion, sidebar width/collapse, graph attachment toggle, last update check | `cmd/locus` on window close and quit (never overwritten when damaged) |
 | `~/.locus/agent-sessions/` | Built-in Agent conversation transcripts and session state | `nsgo-agio` built-in driver managed by `internal/agent` |
 | Chosen export directory | Non-overwriting canvas ZIP snapshots | `internal/canvas` on explicit user export |
-| `<library>` or `~/.agents/skills/locus` | Installed copy of embedded authoring skill | `internal/skills` on explicit user install |
+| `~/.locus/agent-skills/` | Disposable copy of the bundled authoring skill for the built-in Agent | `internal/agent`, replaced on each Agent start |
 
 ## Verification
 
@@ -63,6 +62,6 @@ Target-platform manual verification remains necessary for native file pickers, f
 | [Desktop workspace](docs/architecture/workspace.md) | Changing workspace composition, async orchestration, navigation, relation graph, or macOS window lifecycle |
 | [Reading notes](docs/architecture/reading.md) | Changing Markdown rendering, article backgrounds, local image loading, galleries, or attachment rows |
 | [Canvas](docs/architecture/canvas.md) | Changing HTML/JSON canvas resolution, custom-scheme WebView hosting, CSP, or ZIP export |
-| [Agent integration](docs/architecture/mcp.md) | Changing the built-in `nsgo-agio` Agent, external read-only MCP discovery, or embedded skill installation |
+| [Agent integration](docs/architecture/mcp.md) | Changing the built-in `nsgo-agio` Agent, its bundled skill, or external read-only MCP discovery |
 | [Settings and persistence](docs/architecture/settings.md) | Changing Settings composition, NSGo i18n/theme integration, updater flow, or YAML persistence safety |
 | [App packaging](docs/architecture/packaging.md) | Changing `nsgo.yaml`, icons, embedded resources, multi-target builds, or release/update signing |

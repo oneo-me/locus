@@ -27,7 +27,7 @@
 - 在全窗口关系图谱中查看笔记层级、链接以及可选的附件节点。
 - 为任意笔记配置可交互的 HTML/JavaScript 或 JSON 模板画布，支持刷新与 ZIP 导出。
 - 内置 OpenAI 兼容 Agent（配置 `API URL`、`API Key` 与 `Model`），安全检索并阅读文档库笔记。
-- 提供可选的只读 MCP 服务，并可一键安装内置写作技能供外部 Agent 使用。
+- 提供可选的只读 MCP 服务，供外部 Agent 连接。
 - 支持亮色与暗色主题、五种界面语言、前进后退历史，并记住侧栏状态。
 
 ## 安装
@@ -45,7 +45,7 @@
 ## 快速开始
 
 1. 启动 Locus 并选择**打开文档库**以指定笔记文件夹；建议将其初始化为 Git 仓库以保留历史记录。
-2. 用 `Command/Ctrl+,` 打开**设置** → **Agents**，填写内置 Agent 配置（`API URL`、`API Key`、`Model`），或为外部 Agent 安装写作技能。
+2. 用 `Command/Ctrl+,` 打开**设置** → **Agents**，填写内置 Agent 配置（`API URL`、`API Key`、`Model`）；写作技能和文档库工具均已内置。
 3. 如需接入外部 Agent，在**设置** → **MCP** 中启用只读发现服务，并连接到 `http://127.0.0.1:2301/mcp`。参见 [MCP 接入](../mcp.md)。
 4. 按 `Command/Ctrl+Shift+A` 打开内置 Agent，或用任意编辑器创建包含 `index.md` 的文件夹，Locus 会自动跟随文件变化。
 

@@ -181,7 +181,7 @@ func Search(ctx context.Context, root string, in SearchInput) (Page, error) {
 	return result, err
 }
 func Handler(root string) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "Locus", Version: "0.2026.1"}, &mcp.ServerOptions{Instructions: "Read-only local note discovery. Read and edit returned files with your own filesystem tools, following the installed Locus skill."})
+	server := mcp.NewServer(&mcp.Implementation{Name: "Locus", Version: "0.2026.1"}, &mcp.ServerOptions{Instructions: "Read-only local note discovery. Read and edit returned files with your own filesystem tools."})
 	mcp.AddTool(server, &mcp.Tool{Name: "list_articles", Description: "List direct child notes and organizing directories."}, func(ctx context.Context, r *mcp.CallToolRequest, in ListInput) (*mcp.CallToolResult, Page, error) {
 		v, e := List(root, in)
 		return nil, v, e

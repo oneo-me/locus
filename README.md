@@ -27,7 +27,7 @@
 - Explore note hierarchy, links, and optional attachments in a full-window relation graph.
 - Give any note an interactive HTML/JavaScript or JSON-template canvas, with refresh and ZIP export.
 - Chat with a built-in OpenAI-compatible Agent (`API URL`, `API Key`, `Model`) that inspects your library safely.
-- Connect external Agents over an optional read-only MCP server and install the bundled authoring skill.
+- Connect external Agents over an optional read-only MCP server.
 - Use light and dark themes, five languages, back/forward history, and remembered sidebar state.
 
 ## Install
@@ -45,7 +45,7 @@ Releases are not yet signed or notarized. On first launch, allow Locus under Sys
 ## Getting started
 
 1. Launch Locus and choose **Open library** to select your notes folder; initialize it as a Git repository to track history.
-2. Open **Settings** (`Command/Ctrl+,`) → **Agents** to configure the built-in Agent (`API URL`, `API Key`, `Model`) or install the authoring skill for external Agents.
+2. Open **Settings** (`Command/Ctrl+,`) → **Agents** to configure the built-in Agent (`API URL`, `API Key`, `Model`); its authoring skill and library tools are built in.
 3. Optionally enable read-only MCP under **Settings** → **MCP** and connect external Agents to `http://127.0.0.1:2301/mcp`. See [MCP access](docs/mcp.md).
 4. Press `Command/Ctrl+Shift+A` to open the built-in Agent, or create a folder with `index.md` in any editor; Locus follows file changes automatically.
 
