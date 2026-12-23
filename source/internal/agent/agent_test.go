@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	agioagent "github.com/nsgo-dev/nsgo-agio/agent"
 	"github.com/nsgo-dev/nsgo-agio/transcript"
 	"github.com/oneo-me/locus/internal/preferences"
+	"github.com/oneo-me/locus/resources"
 )
 
 func makeTestLibrary(t *testing.T) string {
@@ -52,12 +54,45 @@ func waitState(t *testing.T, b agio.Backend, timeout time.Duration, pred func(ag
 	}
 }
 
-func TestSystemPromptIncludesBundledSkill(t *testing.T) {
-	prompt := SystemPrompt()
-	for _, want := range []string{"list_articles", "read_article", "index.md", "frontmatter", "assets/", "canvas/"} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("SystemPrompt missing %q", want)
+func TestSkillReplacesStaleCopyAndIsComplete(t *testing.T) {
+	skillsDir := filepath.Join(t.TempDir(), "skills")
+	stale := filepath.Join(skillsDir, "locus", "stale.md")
+	if err := os.MkdirAll(filepath.Dir(stale), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stale, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	libDir := makeTestLibrary(t)
+	// The second start replaces the copy the first one wrote.
+	for range 2 {
+		rt, err := New(Options{LibraryDir: libDir, SessionsDir: t.TempDir(), SkillsDir: skillsDir})
+		if err != nil {
+			t.Fatal(err)
 		}
+		if err := rt.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("stale skill file survived: %v", err)
+	}
+	bundled, err := resources.LocusSkillFS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"SKILL.md", "references/attachments.md", "references/canvas.md"} {
+		want, err := fs.ReadFile(bundled, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(skillsDir, "locus", filepath.FromSlash(name)))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("skill file %s differs from the bundled one: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(libDir, ".agents")); !os.IsNotExist(err) {
+		t.Fatalf("skill leaked into the library: %v", err)
 	}
 }
 
@@ -66,6 +101,7 @@ func TestRuntimeLazyAndDynamicConfigAndChat(t *testing.T) {
 	var gotAuth atomic.Value
 	var gotModel atomic.Value
 	var hasReasoningEffort atomic.Bool
+	var gotRequest atomic.Value
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -79,6 +115,8 @@ func TestRuntimeLazyAndDynamicConfigAndChat(t *testing.T) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		raw, _ := json.Marshal(payload)
+		gotRequest.Store(string(raw))
 		if m, ok := payload["model"].(string); ok {
 			gotModel.Store(m)
 		}
@@ -98,10 +136,12 @@ func TestRuntimeLazyAndDynamicConfigAndChat(t *testing.T) {
 
 	libDir := makeTestLibrary(t)
 	sessionsDir := filepath.Join(t.TempDir(), "sessions")
+	skillsDir := filepath.Join(t.TempDir(), "skills")
 
 	rt, err := New(Options{
 		LibraryDir:  libDir,
 		SessionsDir: sessionsDir,
+		SkillsDir:   skillsDir,
 		Config:      preferences.AgentConfig{},
 		HTTPClient:  srv.Client(),
 	})
@@ -166,6 +206,14 @@ func TestRuntimeLazyAndDynamicConfigAndChat(t *testing.T) {
 	}
 	if gotAuth.Load() != "Bearer sk-test-secret" {
 		t.Fatalf("unexpected Authorization header: %v", gotAuth.Load())
+	}
+	// agio offers the skill by its file and the library tools by MCP name.
+	request, _ := gotRequest.Load().(string)
+	skillFile, _ := json.Marshal(filepath.Join(skillsDir, "locus", "SKILL.md"))
+	for _, want := range []string{strings.Trim(string(skillFile), `"`), "mcp__locus__read_article", "mcp__locus__search_articles"} {
+		if !strings.Contains(request, want) {
+			t.Errorf("request does not offer %q", want)
+		}
 	}
 	if gotModel.Load() != "gpt-4.1-mini" {
 		t.Fatalf("unexpected model in request: %v", gotModel.Load())

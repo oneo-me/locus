@@ -12,13 +12,4 @@ The three tools are `list_articles`, `search_articles`, and `resolve_article`. T
 
 Host and Origin checks defend against unrelated browser origins and arbitrary hostnames.
 
-## Install authoring guidance
-
-In Settings → Agents, choose **Install in library** or **Install globally**:
-
-- Library copies the bundled skill to `<library>/.agents/skills/locus`.
-- Global copies it to `~/.agents/skills/locus`.
-
-Existing files, directories, and symlinks at the destination are not overwritten. Move the old installation before reinstalling. Redirected parent directories are rejected. Installation failures report their reason; an incomplete new installation may require inspection before retrying. The app does not remove a copy at another location or start an Agent automatically.
-
-The bundled [skill](../source/resources/skills/locus/SKILL.md) defines note workflows, with [attachment](../source/resources/skills/locus/references/attachments.md) and [canvas](../source/resources/skills/locus/references/canvas.md) references. Copies remain usable when the app is moved, but do not update automatically. Client discovery and reloading depend on the client's own skill support.
+The built-in Agent needs none of this: it always has its own library tools and the authoring skill. Locus installs no skill for external clients; the bundled [skill](../source/resources/skills/locus/SKILL.md) documents the note, attachment, and canvas conventions they should follow.

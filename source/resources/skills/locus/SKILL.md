@@ -5,16 +5,16 @@ description: Create, edit, and organize notes, attachments, and HTML canvases in
 
 # Locus
 
-Locus reads a local directory of Markdown notes. Use the client's filesystem tools to edit content; MCP only discovers notes. Work in the library the user selected, and preserve existing content and custom metadata.
+Locus reads a local directory of Markdown notes. Use the Locus MCP tools to find and read notes, and your shell to edit files. Work in the open library, your working directory, and preserve existing content and custom metadata.
 
 ## Discover the target
 
 - With a known library-relative path or `locus://` note address, call `resolve_article` with `path`; do not search first.
-- Use `search_articles` with `query` for titles or keywords (default limit 20, maximum 100). Results include excerpts, not full note bodies.
+- Use `search_articles` with `query` for titles or keywords (default limit 20, maximum 100). Results include excerpts; call `read_article` with `path` for a full note body.
 - Use `list_articles` with `parent` to browse direct children (default limit 50, maximum 200); an empty parent or `locus://` browses the root. Continue using `nextCursor` as `cursor` until it is null.
-- Results include `path` for navigation and absolute `file` / `directory` for filesystem access. Read the returned `index.md` before editing. If MCP is unavailable, use the explicitly selected library directory; do not infer a different library from a global skill's location.
+- Results include `path` for navigation and absolute `file` / `directory` for filesystem access. Read the returned `index.md` before editing. If the MCP tools are unavailable, work from the library directory; this skill's own folder is not a library.
 
-The default Streamable HTTP URL is `http://127.0.0.1:2301/mcp`; the user can change the port. Clients must be able to access the returned filesystem paths. A remote MCP connection alone cannot edit the library. There are no MCP content-write tools or software-documentation resources.
+The MCP tools never write content.
 
 ## File model and editing
 

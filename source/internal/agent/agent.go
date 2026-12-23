@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -28,9 +28,15 @@ import (
 type Options struct {
 	LibraryDir  string
 	SessionsDir string
-	Config      preferences.AgentConfig
-	HTTPClient  *http.Client
+	// SkillsDir receives the bundled authoring skill, which the Agent reads
+	// from disk; the copy there is replaced on every New.
+	SkillsDir  string
+	Config     preferences.AgentConfig
+	HTTPClient *http.Client
 }
+
+// skillName is the bundled skill's directory name under Options.SkillsDir.
+const skillName = "locus"
 
 // Runtime owns a built-in agio host and its rooted loopback MCP tool server.
 type Runtime struct {
@@ -74,14 +80,27 @@ func New(opts Options) (*Runtime, error) {
 	}
 
 	sessionsDir := strings.TrimSpace(opts.SessionsDir)
+	skillsDir := strings.TrimSpace(opts.SkillsDir)
 	var ephemeralDir string
-	if sessionsDir == "" {
-		tmp, err := os.MkdirTemp("", "locus-agent-sessions-*")
+	if sessionsDir == "" || skillsDir == "" {
+		ephemeralDir, err = os.MkdirTemp("", "locus-agent-*")
 		if err != nil {
 			return nil, err
 		}
-		sessionsDir = tmp
-		ephemeralDir = tmp
+		if sessionsDir == "" {
+			sessionsDir = filepath.Join(ephemeralDir, "sessions")
+		}
+		if skillsDir == "" {
+			skillsDir = filepath.Join(ephemeralDir, "skills")
+		}
+	}
+
+	skill, err := writeSkill(skillsDir)
+	if err != nil {
+		if ephemeralDir != "" {
+			_ = os.RemoveAll(ephemeralDir)
+		}
+		return nil, fmt.Errorf("prepare the Locus skill: %w", err)
 	}
 
 	mcpSrv, err := startMCPServer(opts.LibraryDir)
@@ -112,7 +131,8 @@ func New(opts Options) (*Runtime, error) {
 		Tools:        []agioagent.Tool{agioagent.Builtin},
 		Drivers:      map[agioagent.Tool]agioagent.Driver{agioagent.Builtin: driver},
 		Dir:          opts.LibraryDir,
-		SystemPrompt: SystemPrompt(),
+		SystemPrompt: systemPrompt,
+		Skills:       []string{skill},
 		MCPServers:   []agioagent.MCPServer{mcpSrv.Agent()},
 	})
 	return r, nil
@@ -154,7 +174,7 @@ func (r *Runtime) ModelKey() string {
 }
 
 // Close shuts down the host, closes the loopback MCP server, and cleans up any
-// ephemeral sessions directory.
+// ephemeral directory.
 func (r *Runtime) Close() error {
 	if r == nil {
 		return nil
@@ -203,48 +223,28 @@ func (r *Runtime) models() []builtin.ModelConfig {
 	}}
 }
 
-// SystemPrompt returns the Locus notebook assistant system prompt, incorporating
-// the bundled Locus authoring guide (SKILL.md).
-func SystemPrompt() string {
-	var b strings.Builder
-	b.WriteString("You are the built-in Locus notebook assistant working inside the user's open Markdown library.\n")
-	b.WriteString("Use the locus MCP tools (list_articles, search_articles, resolve_article, read_article) to inspect notes safely before answering or making changes.\n")
-	b.WriteString("Keep responses concise and faithful to the notes' content facts, frontmatter, attachments, gallery, and canvas conventions.\n")
-	if guide := bundledSkillGuide(); guide != "" {
-		b.WriteString("\n")
-		b.WriteString(guide)
-	}
-	return b.String()
-}
+const systemPrompt = `You are the built-in Locus notebook assistant working inside the user's open Markdown library.
+Use the locus MCP tools (list_articles, search_articles, resolve_article, read_article) to inspect notes safely before answering or making changes.
+Keep responses concise and faithful to the notes' content facts, frontmatter, attachments, gallery, and canvas conventions.`
 
-func bundledSkillGuide() string {
-	sub, err := resources.LocusSkillFS()
+// writeSkill replaces dir's copy of the bundled authoring skill, so it always
+// matches this build, and returns the absolute skill directory.
+func writeSkill(dir string) (string, error) {
+	bundled, err := resources.LocusSkillFS()
 	if err != nil {
-		return ""
+		return "", err
 	}
-	raw, err := fs.ReadFile(sub, "SKILL.md")
+	skill, err := filepath.Abs(filepath.Join(dir, skillName))
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return strings.TrimSpace(stripFrontmatter(string(raw)))
-}
-
-func stripFrontmatter(s string) string {
-	if !strings.HasPrefix(s, "---\n") && !strings.HasPrefix(s, "---\r\n") {
-		return s
+	if err := os.RemoveAll(skill); err != nil {
+		return "", err
 	}
-	rest := s[strings.IndexByte(s, '\n')+1:]
-	for {
-		nl := strings.IndexByte(rest, '\n')
-		if nl < 0 {
-			return s
-		}
-		line := strings.TrimSpace(rest[:nl])
-		rest = rest[nl+1:]
-		if line == "---" {
-			return rest
-		}
+	if err := os.CopyFS(skill, bundled); err != nil {
+		return "", err
 	}
+	return skill, nil
 }
 
 func startMCPServer(root string) (*agiomcp.Server, error) {

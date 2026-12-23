@@ -2,15 +2,12 @@ package main
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/locus/internal/skills"
-	"github.com/oneo-me/locus/resources"
 )
 
 func (a *application) selectSetting(label string, value *string, options []string, onChanged func(), testID string) core.Node {
@@ -224,29 +221,6 @@ func (a *application) buildSettings(cx *core.Scope, narrow func() bool) core.Nod
 						}),
 					},
 				},
-				{
-					ID: "skills",
-					Items: []ui.SettingsItem{
-						item("library-skill", m.InstallAuthoringSkill(), ui.Button{
-							Text:     m.InstallInLibrary(),
-							Variant:  ui.ButtonSecondary,
-							Disabled: func() bool { a.track(); return a.model.Root == "" },
-							OnPress:  func() { a.installSkill(a.model.Root) },
-						}),
-						item("global-skill", m.InstallAuthoringSkillGlobally(), ui.Button{
-							Text:    m.InstallGlobally(),
-							Variant: ui.ButtonSecondary,
-							OnPress: func() {
-								home, err := os.UserHomeDir()
-								if err != nil {
-									a.errorNotice(err.Error())
-								} else {
-									a.installSkill(home)
-								}
-							},
-						}),
-					},
-				},
 			},
 		},
 		{
@@ -329,20 +303,4 @@ func (a *application) libraryDescription() string {
 		return a.msg().ChooseALibrary()
 	}
 	return a.model.Root
-}
-
-func (a *application) installSkill(root string) {
-	go func() {
-		bundled, err := resources.LocusSkillFS()
-		if err == nil {
-			err = skills.InstallFS(root, bundled)
-		}
-		a.post(func() {
-			if err != nil {
-				a.errorNotice(err.Error())
-			} else {
-				a.successNotice(a.msg().SkillInstalled())
-			}
-		})
-	}()
 }

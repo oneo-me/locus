@@ -4,7 +4,7 @@
 
 ## Runtime preferences
 
-Settings opens as a modal dialog over either the workspace or the library picker, retaining any mounted canvas underneath. It groups preferences into General (library, editor, export directory), Appearance (theme, language), About (version and updates), Agents (built-in OpenAI-compatible Agent settings and skill installation), and MCP (discovery toggle, port, apply, and status).
+Settings opens as a modal dialog over either the workspace or the library picker, retaining any mounted canvas underneath. It groups preferences into General (library, editor, export directory), Appearance (theme, language), About (version and updates), Agents (built-in OpenAI-compatible Agent settings), and MCP (discovery toggle, port, apply, and status).
 
 Theme stores `system`, `light`, or `dark`, synchronized with the sidebar theme menu through NSGo's theme source. Switching themes updates live canvases in place without reloading them.
 

@@ -27,7 +27,7 @@ GOWORK=off go tool nsgo build ./cmd/locus
 | Windows (`windows_x64`, `windows_arm64`) | `Locus.exe` and Windows installer (requires NSIS when packaging installers) |
 | Linux (`linux_x64`, `linux_arm64`) | `locus`, `.desktop` entry, archive, and `.deb` package |
 
-Inspect app identity, version, icon, and embedded skill installation on target platforms before treating a build as releasable.
+Inspect app identity, version, icon, and built-in Agent skill loading on target platforms before treating a build as releasable.
 
 ## Release
 

@@ -2,7 +2,7 @@
 
 A note owns the files in its `assets/` directory. Keep `assets/icon.png` reserved for note-icon data. Files under `canvas/` are canvas resources, not child notes. Do not move unrelated library files into a note just to make a reference work.
 
-Resolve the note through MCP before editing. Use the client's filesystem tools to add files and preserve their original names unless the user requests a rename. Never overwrite an existing attachment without inspecting it and confirming the intended replacement.
+Resolve the note through MCP before editing. Use your shell to add files and preserve their original names unless the user requests a rename. Never overwrite an existing attachment without inspecting it and confirming the intended replacement.
 
 ## Images
 
