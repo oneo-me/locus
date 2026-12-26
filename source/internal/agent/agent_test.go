@@ -17,8 +17,8 @@ import (
 	agio "github.com/nsgo-dev/nsgo-agio"
 	agioagent "github.com/nsgo-dev/nsgo-agio/agent"
 	"github.com/nsgo-dev/nsgo-agio/transcript"
-	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/locus/resources"
+	"github.com/oneo-dev/locus/internal/preferences"
+	"github.com/oneo-dev/locus/resources"
 )
 
 func makeTestLibrary(t *testing.T) string {

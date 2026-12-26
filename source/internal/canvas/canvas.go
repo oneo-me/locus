@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 //go:embed vendor/tailwind.js

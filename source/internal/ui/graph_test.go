@@ -5,7 +5,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/oneo-me/locus/internal/ui"
+	"github.com/oneo-dev/locus/internal/ui"
 )
 
 func TestMain(m *testing.M) {

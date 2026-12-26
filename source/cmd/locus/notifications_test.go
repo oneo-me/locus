@@ -7,7 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/locus/internal/preferences"
+	"github.com/oneo-dev/locus/internal/preferences"
 )
 
 func TestNoticesRenderAsToasts(t *testing.T) {

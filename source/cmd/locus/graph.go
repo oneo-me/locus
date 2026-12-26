@@ -8,8 +8,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/locus/internal/library"
-	locusui "github.com/oneo-me/locus/internal/ui"
+	"github.com/oneo-dev/locus/internal/library"
+	locusui "github.com/oneo-dev/locus/internal/ui"
 )
 
 // graphHierarchyOpacity keeps structural parent-child edges behind explicit

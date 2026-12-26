@@ -3,7 +3,7 @@ package workspace
 
 import (
 	"errors"
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 // Model is confined to the UI thread. Dispatch must deliver on that thread.

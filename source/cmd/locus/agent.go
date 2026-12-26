@@ -14,7 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/ui/chat"
-	locusagent "github.com/oneo-me/locus/internal/agent"
+	locusagent "github.com/oneo-dev/locus/internal/agent"
 )
 
 const agentDrawerWidth core.Points = 380

@@ -7,9 +7,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/locus/cmd/locus/locales"
-	"github.com/oneo-me/locus/internal/library"
-	"github.com/oneo-me/locus/internal/preferences"
+	"github.com/oneo-dev/locus/cmd/locus/locales"
+	"github.com/oneo-dev/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/preferences"
 	"go.yaml.in/yaml/v3"
 )
 
