@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="source/assets/icon.png" alt="Locus" width="128">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/banner/en-dark.webp">
+    <img src=".github/banner/en-light.webp" alt="Locus: a local-first Markdown notebook" width="100%">
+  </picture>
 </p>
-
-<h1 align="center">Locus</h1>
 
 <p align="center">
   <strong>English</strong> |
@@ -17,53 +18,59 @@
 </p>
 
 <p align="center">
-  Locus is a local-first Markdown notebook for macOS, Windows, and Linux. Notes stay ordinary files in a folder you choose, so you can read and organize them in Locus while editing them with any editor or Agent.
+  Locus is a local-first Markdown notebook for macOS, Windows and Linux. Your notes stay ordinary files in a folder you choose, ready for any editor or Agent.
 </p>
 
 ## Features
 
-- Store each note as a folder with `index.md`, nested child folders, and attachments beside the note.
-- Read Markdown with summaries, custom YAML properties, local images, galleries, and attachment rows.
-- Explore note hierarchy, links, and optional attachments in a full-window relation graph.
-- Give any note an interactive HTML/JavaScript or JSON-template canvas, with refresh and ZIP export.
-- Chat with a built-in OpenAI-compatible Agent (`API URL`, `API Key`, `Model`) that inspects your library safely.
-- Connect external Agents over an optional read-only MCP server.
-- Use light and dark themes, five languages, back/forward history, and remembered sidebar state.
+- Keep every note in its own folder, with its attachments and child notes beside it.
+- Read Markdown with properties, images and galleries, and see edits from other apps as they are saved.
+- Explore how notes connect in a full-window relation graph.
+- Turn a note into an interactive HTML canvas and export it as a ZIP.
+- Ask a built-in Agent to find, explain and edit notes through any OpenAI-compatible API.
+- Let other Agents find your notes through an optional local MCP server.
+- Use it in English, Simplified or Traditional Chinese, Japanese or Korean, in light or dark.
 
 ## Install
 
-Download the latest release from [GitHub Releases](https://github.com/oneo-me/locus/releases/latest).
+Download the latest version from [GitHub Releases](https://github.com/oneo-dev/locus/releases/latest). Every system has x64 and ARM64 builds.
 
-- **macOS**: open the disk image and move `Locus.app` to Applications. Requires macOS 13 or later on Apple Silicon or Intel.
-- **Windows**: run the `Locus Setup` installer for your architecture. Requires Windows 10 or later with WebView2 on x64 or ARM64.
-- **Linux**: install the `.deb`, or unpack the archive and run `locus`. Requires GTK 3 and WebKitGTK on x64 or ARM64.
+| System | Install | Requires |
+| --- | --- | --- |
+| macOS | Open the disk image and drag Locus to Applications | macOS 13 or later |
+| Windows | Run the setup program | Windows 10 or later, with WebView2 for canvases |
+| Linux | Install the `.deb` or `.pkg.tar.gz` package, or run the AppImage | GTK 4.14 or later, with WebKitGTK 6.0 for canvases |
 
-Packaged builds check for updates daily and install them from Settings > About; development builds and `.deb` packages do not self-update.
+Releases are not signed with an Apple or Microsoft certificate, so the first launch needs your approval:
 
-Releases are not yet signed or notarized. On first launch, allow Locus under System Settings > Privacy & Security > Open Anyway on macOS, or choose More info > Run anyway in Windows SmartScreen.
+- **macOS**: choose Open Anyway in System Settings > Privacy & Security.
+- **Windows**: choose More info > Run anyway in SmartScreen.
 
 ## Getting started
 
-1. Launch Locus and choose **Open library** to select your notes folder; initialize it as a Git repository to track history.
-2. Open **Settings** (`Command/Ctrl+,`) → **Agents** to configure the built-in Agent (`API URL`, `API Key`, `Model`); its authoring skill and library tools are built in.
-3. Optionally enable read-only MCP under **Settings** → **MCP** and connect external Agents to `http://127.0.0.1:2301/mcp`. See [MCP access](docs/mcp.md).
-4. Press `Command/Ctrl+Shift+A` to open the built-in Agent, or create a folder with `index.md` in any editor; Locus follows file changes automatically.
+1. Open Locus and select a folder as your library.
+2. Create a folder inside it with an `index.md` file, using any editor. The note appears in the sidebar.
+3. Press `Command/Ctrl+F` to jump to a note or command.
+4. To use the built-in Agent, enter an API key and model in **Settings → Agent**, then press `Command/Ctrl+Shift+A`.
+5. To connect another Agent, follow [MCP access](docs/mcp.md).
 
-Use `Command/Ctrl+F` to search notes and commands, `Command/Ctrl+O` to switch libraries, and the sidebar graph button to view note connections.
+The built-in Agent can run shell commands and change files with your user account's permissions. Keep your library in Git to review or undo its edits; Locus marks notes with uncommitted changes.
 
 ## Development
 
-Build and test from `source/` with Go 1.27.5 or later:
+You need Go 1.27.5 or later:
 
 ```sh
 cd source
-GOWORK=off go test ./...
-GOWORK=off go vet ./...
 GOWORK=off go tool nsgo dev ./cmd/locus
-GOWORK=off go tool nsgo build ./cmd/locus
+GOWORK=off go test ./...
 ```
 
-See [Running and building](docs/build.md) for dependencies, checks, and packaging, [Architecture](ARCHITECTURE.md) for design boundaries, and [AGENTS.md](AGENTS.md) for contributor rules. Latest release notes live in [CHANGELOG.md](CHANGELOG.md).
+- [Running and building](docs/build.md): platform requirements, checks, packaging and releases
+- [Architecture](ARCHITECTURE.md): where things live and which boundaries to keep
+- [AGENTS.md](AGENTS.md): working rules for contributors and Agents
+
+Report bugs and propose features in [GitHub Issues](https://github.com/oneo-dev/locus/issues).
 
 ## License
 

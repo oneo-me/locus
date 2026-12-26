@@ -1,6 +1,6 @@
 # Changelog fragments
 
-Add a kebab-case `.md` file in this directory for each user-visible change instead of editing `CHANGELOG.md` directly.
+Add one kebab-case `.md` file here for each user-visible change. A release rewrites `CHANGELOG.md` from these files and deletes them.
 
 ```markdown
 ### Fixed
@@ -8,9 +8,10 @@ Add a kebab-case `.md` file in this directory for each user-visible change inste
 - Keep the caret after pasting on Linux. (#12 by @alice)
 ```
 
-- Use only Keep a Changelog `###` headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, and `Security`.
-- Write one single-line sentence per bullet (at most 120 characters, excluding references), describing the user-visible outcome with no internals or root causes.
-- Prefix breaking changes with `Breaking:` under `### Changed` or `### Removed`.
-- End bullets with issue/PR numbers and contributor handles when applicable, such as `(#12 by @alice)`.
-- Omit refactors, tests, tooling, documentation, styling, and copy tweaks.
-- At release time, rewrite `CHANGELOG.md` from these fragments and delete the consumed files.
+- Use only the headings `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`.
+- Write one sentence per bullet, on one line, at most 120 characters without references.
+- Say what changed for the user, never how or why it was implemented.
+- Start breaking changes with `Breaking:` under `Changed` or `Removed`.
+- End with the issue or pull request numbers and their authors.
+- Extend an existing fragment when a change belongs to the same feature.
+- Leave out refactors, tests, tooling, documentation, styling and copy changes.

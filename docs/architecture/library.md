@@ -1,35 +1,42 @@
 # Library
 
-`internal/library` owns note interpretation, rooted filesystem access, and rebuildable projections with no UI dependencies. The workspace consumes its public API for presentation and selection.
+`internal/library` decides what a note is and which files the rest of Locus may read. It has no UI dependency, so the workspace, canvases and Agents all share the same rules.
 
-## File model and navigation
+The [authoring skill](../../source/resources/skills/locus/SKILL.md) defines the note format for people and Agents who write notes.
 
-A note is a non-hidden directory containing `index.md`; the selected root itself is not a note. Organizing directories appear only when they contain visible descendants. Reserved `assets`, `canvas`, and `node_modules` directories and symlinks are excluded from note discovery.
+## Note model
 
-Frontmatter supplies title, summary, and icon; missing titles fall back to directory names. Custom fields—including any `archived` flag—remain ordinary metadata and never hide notes. Source files are never rewritten simply to display projections.
+- A note is a directory with `index.md`, so attachments, canvases and child notes move with it.
+- A directory without `index.md` appears only when it contains notes.
+- The library root is never a note.
+- `assets`, `canvas` and `node_modules`, hidden directories and symlinks are never notes.
+- Frontmatter fields Locus does not know are shown as properties and never change behavior.
 
-Scans read bounded frontmatter or opening body lines, while selected reads and resource access enforce size and nesting depth limits. Malformed YAML, unsafe inputs, and I/O failures surface as visible scan errors rather than silently fabricating a partial tree.
+A scan reads only frontmatter, or the first line when there is none, so large bodies do not slow it down. It fails as a whole on malformed YAML or an I/O error, because a silently partial tree would look like lost notes.
 
-Icon upload validates regular PNG files before decoding, scales oversized images down proportionally, and atomically writes `assets/icon.png` while setting `icon: assets/icon.png` in frontmatter. Unrelated frontmatter, body bytes, BOM, and newline style are preserved; complex icon values or flow-style frontmatter are rejected rather than rewritten. If updating `index.md` fails, the icon file rolls back, though the pair is not a cross-process transaction.
+## Rooted access
 
-## Addresses and rooted access
+The library is opened as an `os.Root`, and every path component is also checked for symlinks. The check gives clear errors. The root keeps a concurrent path replacement from escaping the library, but reads are not a snapshot against other writers.
 
-`locus://` addresses percent-encode individual path segments and decode once. Validation rejects hidden or reserved note segments, traversal, empty segments, encoded separators, invalid UTF-8, null bytes, queries, fragments, absolute paths, and backslashes. Plain relative paths from MCP remain literal until encoded for the same validator.
+- Resources are limited to a note's `index.md` and files under its `assets/` and `canvas/`.
+- Hidden files are allowed inside those two directories, but never as notes.
+- `locus://` addresses are decoded exactly once, per segment, and rejected rather than normalized when unsafe.
+- Library-relative paths from Agents are literal; they are encoded first and pass the same validation.
 
-The library root is canonicalized and opened through Go's rooted filesystem API (`os.Root`). Body and resource reads reject symlinks and non-regular files, preventing concurrent path replacements from escaping the root without claiming a transactional snapshot against external mutators.
+## Icon upload
 
-Resource access allows only a note's `index.md` and files under its `assets/` and `canvas/` trees. Hidden files are allowed inside those resource trees; `node_modules`, traversal, symlinks, directory listings, and unrelated files are rejected. Note-part extraction returns original YAML or body bytes rather than reserializing.
+Icon upload is the only place the app changes a note. It edits the `icon` line in place and keeps every other byte of `index.md`. Frontmatter it cannot edit that way is rejected instead of being reserialized.
 
-## Relations
+The PNG and `index.md` are each replaced atomically, but not together. A failed `index.md` write restores the previous icon.
 
-`Library.Relations` scans note bodies to produce directed links between existing notes for the relation graph. Only Markdown links targeting `locus://` addresses or in-library relative note paths (optionally ending in `/index.md`) resolve. Images, autolinks, external URLs, fragments, traversal, and invalid targets are ignored, and unreadable bodies are skipped so one bad file does not break the graph.
+## Links
 
-## Watching and Git
+The relation graph counts only Markdown links between existing notes, written as `locus://` addresses or relative paths. A note that cannot be read is skipped, so one bad file does not hide the graph.
 
-One cancellable recursive `fsnotify` watcher runs per open library, excluding hidden directories and `node_modules`. Events coalesce briefly before requesting reconciliation, and new directories update watch subscriptions. Changes arriving during an in-flight scan schedule a follow-up scan instead of dropping freshness; watch errors surface visibly rather than falling back to polling.
+## Watching
 
-Optional Git status runs with a timeout only when the library root is itself the Git repository root. Porcelain output attributes body, attachment, and canvas changes to their notes and aggregates modified state up to ancestors. Git failures clear indicators without blocking reading, and Git indexes are never treated as content authorities.
+The watcher has no polling fallback. After an error it stops and reports, because silent polling would hide that the tree may be stale. A change that arrives during a scan schedules another scan.
 
-## Verification
+## Git status
 
-Unit tests cover hierarchy rules, Unicode addresses, unsafe paths and symlinks, BOM/CRLF preservation, malformed and oversized inputs, icon upload rollback, relation extraction, recursive watch cancellation, and resource boundaries. Target-platform checks remain necessary for external-editor races, permission failures, and very large libraries; see [Development checks](../build.md#development-checks).
+Change indicators appear only when the library is the root of its Git repository. Git is optional: a failure or timeout removes the indicators and never blocks reading.
