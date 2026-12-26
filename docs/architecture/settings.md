@@ -1,41 +1,41 @@
 # Settings and persistence
 
-`cmd/locus` composes NSGo's `ui.SettingsDialog` and `ui.Settings` while `internal/preferences` owns YAML persistence and the ordered background writer. Domain packages do not read configuration files directly; the application maps settings onto library, canvas, Agent, MCP, and updater operations.
+`internal/preferences` owns the files under `~/.locus`, and `cmd/locus` turns them into the Settings dialog and the running app's behavior. Preferences and presentation state are separate files because they are written at different times and fail differently.
 
-## Runtime preferences
+## Writing settings
 
-Settings opens as a modal dialog over either the workspace or the library picker, retaining any mounted canvas underneath. It groups preferences into General (library, editor, export directory), Appearance (theme, language), About (version and updates), Agents (built-in OpenAI-compatible Agent settings), and MCP (discovery toggle, port, apply, and status).
+Users may edit `settings.yaml` by hand while Locus runs, so saving must never lose their work:
 
-Theme stores `system`, `light`, or `dark`, synchronized with the sidebar theme menu through NSGo's theme source. Switching themes updates live canvases in place without reloading them.
+- Fields Locus does not know are kept.
+- A file changed since it was loaded is not overwritten; Locus asks for a restart.
+- A file that cannot be read or parsed is left alone, and nothing is saved during that run.
+- Each save replaces the file atomically, and only if it is a regular file.
 
-Language stores `system`, `en`, `zh-Hans`, `zh-Hant`, `ja`, or `ko`, keeping legacy names readable on load. UI translations live in `source/cmd/locus/locales/*.yaml` and compile into typed Go bindings with `go tool nsgo i18n ./cmd/locus/locales`. Changing the preference updates the NSGo scope locale reactively so both Locus and NSGo built-in components switch languages immediately; user note content is never translated.
-
-### About and updates
-
-About displays the running version (or development build), links to GitHub Releases, and drives NSGo's `updater` API directly rather than opening a separate update window. Triggering Check for Updates from the menu or command palette opens About and starts a check.
-
-Automatic checks (`update_checks`, enabled by default) poll periodically after launch and notify at most once per version per run via a toast and an accented Settings button. Optional automatic downloads (`update_downloads`, disabled by default) download and stage updates in the background and prompt to restart; manual checks never install automatically. Development builds and non-writable installs (such as a `.deb` under `/opt`) disable self-updates.
-
-## Configuration ownership and safety
-
-Preferences live in `~/.locus/settings.yaml`. On startup, if `~/.locus` does not exist, a legacy `~/.oneo/locus` directory moves there once without ever merging into or overwriting an existing `~/.locus`. Missing files yield defaults; legacy TOML or JSON files are ignored.
-
-Unrecognized YAML keys are preserved across saves, and multi-document YAML files are rejected. A load or parse failure leaves the file untouched, disables the writer, and reports a toast so runtime tweaks are not misrepresented as saved.
-
-Before writing, the store compares current file bytes against its last loaded or saved snapshot, merges recognized fields over preserved keys, refuses non-regular targets, and atomically replaces the file via a temporary file in the same directory. External modifications block overwrites and ask for a restart; this is optimistic coordination rather than a cross-process lock.
-
-One background writer goroutine serializes configuration snapshots, coalescing pending writes to the latest values and draining cleanly on shutdown. Write errors post back to the UI thread as toasts.
+This detects conflicts but is not a lock between processes. One background writer saves in order and keeps only the newest pending change, so a slow disk never blocks the UI.
 
 ## Presentation state
 
-`~/.locus/state.yaml` stores presentation state separately from preferences and notes: active library and selected note, per-library tree expansion keyed by canonical root, sidebar width and collapse state, relation-graph attachment visibility, and last successful update check time.
+`state.yaml` holds what the user would not call a setting, such as the open note, expanded folders and sidebar width. It is written only on close and quit. A damaged file is reported and left untouched, and state is not saved during that run.
 
-State saves on window close and quit rather than continuously. Tree restoration waits for a successful scan, prunes missing paths, and preserves collapsed ancestors instead of auto-expanding them for restored selections. Explicit navigation still reveals its destination.
+Expanded folders are stored per library and restored after a successful scan. A failed or unfinished scan keeps the saved list, so a disconnected drive does not erase it.
 
-A damaged state file disables state writes for that run without overwriting the file. Single-instance startup prevents routine concurrent Locus processes from clobbering state; full window bounds and sibling ordering are not persisted.
+## Data directory
 
-## Verification
+A former `~/.oneo/locus` directory is moved to `~/.locus` at startup, only when the new one does not exist. The two are never merged.
 
-Headless tests cover YAML defaults, unknown-field preservation, external-edit conflicts, malformed files, symlink refusal, ordered writer flushing, locale resolution, tree expansion round trips, and updater flows against fake release sources. Native `nsgotest` checks cover Settings retention over live canvases and tree expansion across switches.
+## Language
 
-Live theme/language visuals, native menus, slow-disk shutdown, real relaunch restoration, and live signed updates require manual acceptance on target platforms.
+Catalogs in `source/cmd/locus/locales/` compile into typed bindings, so code cannot use a message that does not exist. NSGo's own components follow the chosen language where NSGo has a translation. Note content is never translated.
+
+## Updates
+
+NSGo's `updater` finds, verifies and installs releases, and it alone schedules background checks. It keeps the automatic update choices and the last check time in the app's own storage, not under `~/.locus`. A second scheduler or a copied preference in Locus would drift from what NSGo does.
+
+- NSGo's daily check presents what it finds itself, in an alert or as a silent download.
+- Settings → About shows NSGo's state and answers the checks the user asks for. A manual check never installs anything by itself.
+- NSGo decides from how a copy was installed whether it updates itself or only opens the release page. Development builds do neither.
+- Version 0.2026.1 kept the choices in `settings.yaml`. They move to NSGo at the first start that can apply them.
+
+Copies of 0.2026.1 also use an older updater, which cannot read NSGo's manifest. Every release carries [files for them](../build.md#updating-from-020261) as well.
+
+[Release notes](../build.md#release-notes) covers signing and publishing.

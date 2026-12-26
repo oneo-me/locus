@@ -1,59 +1,45 @@
 # Official website
 
-`website/` contains the Locus official website, a static React Router app styled with Tailwind CSS and shadcn/ui components. It is independent of the Go module: the desktop app does not load it, and Go checks do not build it. Read the [architecture overview](../ARCHITECTURE.md) before changing what the site claims about the product.
+`website/` is a static React Router site, independent of the Go module. Read this before changing its content, build or hosting.
 
-## Content and routes
+## Content
 
-| Route | Language |
-| --- | --- |
-| `/` | English |
-| `/zh-CN` | Simplified Chinese |
-| `/zh-TW` | Traditional Chinese |
-| `/ja` | Japanese |
-| `/ko` | Korean |
+`website/app/content.ts` holds the text and links for every language. Change all languages together, and claim only what the [README](../README.md) supports.
 
-`website/app/content.ts` owns all page text, the repository URL, and download links. Keep every language aligned with [README](../README.md). `website/app/components/landing.tsx` renders the shared layout; its header offers a language dropdown, a light, dark, or system theme setting, and an icon link to the repository. The download button opens `https://github.com/oneo-me/locus/releases/latest`, which GitHub redirects to the newest published release, or to the release list when none exists. The website does not host packages. The platform note lists the same targets as [packaging](architecture/packaging.md).
+Each language has its own route, so every page is prerendered and can be linked directly. The site hosts no packages; downloads go to GitHub Releases.
 
-`website/app/lib/theme.ts` owns the theme choice. It persists the selection in `localStorage` under `locus-theme`, and `root.tsx` injects an inline script that applies the `.dark` class before paint, so the stored appearance is used without a flash. `app.css` defines the `.dark` variable set and the class-based `dark` variant. shadcn/ui uses the `base-nova` style on Base UI; add components with `bunx --bun shadcn@latest add <component>` from `website/`.
+The theme script in the page head runs before the first paint to avoid a flash. It repeats the logic in `website/app/lib/theme.ts`, so change both together.
 
 ## Development
 
-Use [Bun](https://bun.sh). From `website/`:
+Use [Bun](https://bun.sh) from `website/`:
 
 ```sh
 bun install
-bun run dev        # development server with hot reload
+bun run dev
 bun run typecheck
 bun run build      # static output in build/client
 ```
 
-`react-router.config.ts` sets `ssr: false` and `prerender: true`, so every route becomes an HTML file. `scripts/postbuild.ts` runs after the framework build and writes `404.html`, a copy of React Router's SPA fallback, which renders the root error boundary for unknown paths.
-
 ## Base path
 
-The build serves from the domain root by default. Set `SITE_BASE` to a subpath when the host serves the site from one, such as a GitHub Pages project site at `https://<owner>.github.io/locus/`:
+The build serves from the domain root. Set `SITE_BASE` when a host serves it from a subpath:
 
 ```sh
 SITE_BASE=/locus/ bun run build
 ```
 
-[base-path.ts](../website/base-path.ts) normalizes the value to one leading and trailing slash and uses it for both Vite's `base` and React Router's `basename`, because React Router requires the basename to start with the Vite base. React Router rewrites `Link` targets, and code that references files outside the router (currently the icon) prefixes `import.meta.env.BASE_URL`.
+React Router then writes the pages into a folder named after the subpath, while hosts such as GitHub Pages expect them at the root. `website/scripts/postbuild.ts` moves them there and creates `404.html`.
 
-With a subpath, React Router prerenders the pages inside a directory named after the basename. [postbuild.ts](../website/scripts/postbuild.ts) moves them to the artifact root, for hosts that already serve the artifact at the basename, and turns React Router's SPA fallback into `404.html`. Without a subpath it only writes `404.html`.
+Links to files outside the router must add `import.meta.env.BASE_URL` themselves.
 
-## Deploying to Cloudflare
+## Hosting
 
-`website/wrangler.jsonc` deploys `build/client` as Workers static assets with no Worker script, using `404.html` for unmatched paths:
+| Host | How it deploys | Base path |
+| --- | --- | --- |
+| GitHub Pages | [deploy-pages.yml](../.github/workflows/deploy-pages.yml), on pushes to `main` that change `website/` or by hand | `/<repository>/`, or the repository variable `SITE_BASE` |
+| Cloudflare | `bun run deploy` from `website/`, by hand | Domain root |
 
-```sh
-bun run deploy     # build, then wrangler deploy
-bun run preview    # build, then serve locally with wrangler dev
-```
+GitHub Pages must use "GitHub Actions" as its source. Cloudflare needs `bunx wrangler login` or `CLOUDFLARE_API_TOKEN`; `bun run preview` serves the same build locally.
 
-`wrangler deploy` requires a Cloudflare login (`bunx wrangler login`) or `CLOUDFLARE_API_TOKEN`. For Cloudflare Pages Git integration instead, set the root directory to `website`, the build command to `bun run build`, and the output directory to `build/client`. Cloudflare serves the build from the domain root, so no `SITE_BASE` is required.
-
-## Deploying to GitHub Pages
-
-`.github/workflows/deploy-pages.yml` builds with `SITE_BASE=/<repository>/` and publishes `website/build/client` on pushes to `main` that touch `website/`, or when started manually with `workflow_dispatch`. Enable Pages with "GitHub Actions" as the source in the repository settings. Set the repository variable `SITE_BASE` to `/` when a user/org site or a custom domain serves the build from the domain root.
-
-This workflow deploys the website only. App releases are [published from version tags](architecture/packaging.md#release). The Cloudflare commands above remain manual.
+App releases are [published separately](build.md#release-notes).

@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="../../source/assets/icon.png" alt="Locus" width="128">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../.github/banner/zh-dark.webp">
+    <img src="../../.github/banner/zh-light.webp" alt="Locus：本地优先的 Markdown 笔记本" width="100%">
+  </picture>
 </p>
-
-<h1 align="center">Locus</h1>
 
 <p align="center">
   <a href="../../README.md">English</a> |
@@ -17,54 +18,60 @@
 </p>
 
 <p align="center">
-  Locus 是面向 macOS、Windows 和 Linux 的本地优先 Markdown 笔记本。笔记始终是你所选文件夹中的普通文件，你可以在 Locus 中阅读与整理，同时用任意编辑器或 Agent 编辑。
+  Locus 是一款本地优先的 Markdown 笔记本，支持 macOS、Windows 和 Linux。笔记始终是你所选文件夹里的普通文件，任何编辑器和 Agent 都能直接使用。
 </p>
 
 ## 功能
 
-- 每篇笔记是包含 `index.md` 的文件夹，嵌套文件夹构成笔记树，附件保存在笔记目录内。
-- 阅读 Markdown 正文、概要、自定义 YAML 属性、本地图片、画廊与附件列表。
-- 在全窗口关系图谱中查看笔记层级、链接以及可选的附件节点。
-- 为任意笔记配置可交互的 HTML/JavaScript 或 JSON 模板画布，支持刷新与 ZIP 导出。
-- 内置 OpenAI 兼容 Agent（配置 `API URL`、`API Key` 与 `Model`），安全检索并阅读文档库笔记。
-- 提供可选的只读 MCP 服务，供外部 Agent 连接。
-- 支持亮色与暗色主题、五种界面语言、前进后退历史，并记住侧栏状态。
+- 每篇笔记都有自己的文件夹，附件和子笔记就放在旁边。
+- 阅读 Markdown，查看属性、图片和画廊；其他应用保存的修改会自动显示。
+- 在全窗口关系图谱中查看笔记之间的联系。
+- 把笔记变成可交互的 HTML 画布，并导出为 ZIP。
+- 通过任意 OpenAI 兼容 API，让内置 Agent 查找、解释和编辑笔记。
+- 通过可选的本地 MCP 服务，让其他 Agent 找到你的笔记。
+- 提供英语、简体中文、繁体中文、日语和韩语界面，支持亮色与暗色主题。
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/oneo-me/locus/releases/latest) 下载最新版本。
+从 [GitHub Releases](https://github.com/oneo-dev/locus/releases/latest) 下载最新版本。每个系统都提供 x64 和 ARM64 版本。
 
-- **macOS**：打开磁盘映像并将 `Locus.app` 拖入“应用程序”。需要 macOS 13 或更高版本，支持 Apple Silicon 和 Intel。
-- **Windows**：运行对应架构的 `Locus Setup` 安装程序。需要 Windows 10 或更高版本及 WebView2 运行时，支持 x64 和 ARM64。
-- **Linux**：安装 `.deb`，或解压归档后运行 `locus`。需要 GTK 3 和 WebKitGTK，支持 x64 和 ARM64。
+| 系统 | 安装方式 | 系统要求 |
+| --- | --- | --- |
+| macOS | 打开磁盘映像，将 Locus 拖入“应用程序” | macOS 13 或更高版本 |
+| Windows | 运行安装程序 | Windows 10 或更高版本，画布需要 WebView2 |
+| Linux | 安装 `.deb` 或 `.pkg.tar.gz` 软件包，或直接运行 AppImage | GTK 4.14 或更高版本，画布需要 WebKitGTK 6.0 |
 
-安装包每天检查一次更新，可在“设置 > 关于”中安装；开发构建与 `.deb` 安装包不支持自更新。
+发布版本没有 Apple 或 Microsoft 证书签名，首次启动时需要你手动允许：
 
-发布版本尚未签名或公证。首次启动时，macOS 请在“系统设置 > 隐私与安全性”中点击“仍要打开”，Windows SmartScreen 请选择“更多信息 > 仍要运行”。
+- **macOS**：在“系统设置 > 隐私与安全性”中点击“仍要打开”。
+- **Windows**：在 SmartScreen 中选择“更多信息 > 仍要运行”。
 
 ## 快速开始
 
-1. 启动 Locus 并选择**打开文档库**以指定笔记文件夹；建议将其初始化为 Git 仓库以保留历史记录。
-2. 用 `Command/Ctrl+,` 打开**设置** → **Agents**，填写内置 Agent 配置（`API URL`、`API Key`、`Model`）；写作技能和文档库工具均已内置。
-3. 如需接入外部 Agent，在**设置** → **MCP** 中启用只读发现服务，并连接到 `http://127.0.0.1:2301/mcp`。参见 [MCP 接入](../mcp.md)。
-4. 按 `Command/Ctrl+Shift+A` 打开内置 Agent，或用任意编辑器创建包含 `index.md` 的文件夹，Locus 会自动跟随文件变化。
+1. 打开 Locus，选择一个文件夹作为文档库。
+2. 用任意编辑器在其中新建一个包含 `index.md` 的文件夹，笔记就会出现在侧栏。
+3. 按 `Command/Ctrl+F` 快速跳转到笔记或命令。
+4. 要使用内置 Agent，先在**设置 → Agent** 中填写 API 密钥和模型，再按 `Command/Ctrl+Shift+A`。
+5. 要连接其他 Agent，请参阅 [MCP 接入](../mcp.md)。
 
-使用 `Command/Ctrl+F` 搜索笔记与命令，`Command/Ctrl+O` 切换文档库，点击侧栏图谱按钮即可查看笔记关联。
+内置 Agent 能以你的用户权限运行 Shell 命令并修改文件。建议用 Git 管理文档库，方便检查或撤销它的修改；Locus 会标出有未提交更改的笔记。
 
 ## 开发
 
-在 `source/` 中使用 Go 1.27.5 或更高版本构建与测试：
+需要 Go 1.27.5 或更高版本：
 
 ```sh
 cd source
-GOWORK=off go test ./...
-GOWORK=off go vet ./...
 GOWORK=off go tool nsgo dev ./cmd/locus
-GOWORK=off go tool nsgo build ./cmd/locus
+GOWORK=off go test ./...
 ```
 
-依赖、检查与打包参见[运行与构建](../build.md)，设计边界参见[架构说明](../../ARCHITECTURE.md)，协作规则参见 [AGENTS.md](../../AGENTS.md)。最新版本变更见 [CHANGELOG.md](../../CHANGELOG.md)。
+- [运行与构建](../build.md)：平台要求、检查、打包与发布
+- [架构说明](../../ARCHITECTURE.md)：代码分布与需要遵守的边界
+- [AGENTS.md](../../AGENTS.md)：贡献者和 Agent 的协作规则
+
+请在 [GitHub Issues](https://github.com/oneo-dev/locus/issues) 报告问题或提出功能建议。
 
 ## 许可证
 
-采用 [MIT](../../LICENSE) 协议 © 2026 ONEO。
+[MIT](../../LICENSE) © 2026 ONEO。
