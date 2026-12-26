@@ -134,27 +134,15 @@ export function Landing({ locale }: { locale: Locale }) {
           </ol>
         </section>
 
-        <section className="mx-auto grid max-w-5xl gap-10 px-6 pb-24 md:grid-cols-[2fr_1fr]">
-          <div>
-            <h2 className="mb-4 text-2xl font-semibold tracking-tight">
-              {text.tipsHeading}
-            </h2>
-            <ul className="list-disc space-y-3 pl-5 text-muted-foreground">
-              {text.tips.map((tip) => (
-                <li key={tip}>{tip}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h2 className="mb-4 text-2xl font-semibold tracking-tight">
-              {text.roadmapHeading}
-            </h2>
-            <ul className="list-disc space-y-3 pl-5 text-muted-foreground">
-              {text.roadmap.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
+        <section className="mx-auto max-w-5xl px-6 pb-24">
+          <h2 className="mb-4 text-2xl font-semibold tracking-tight">
+            {text.tipsHeading}
+          </h2>
+          <ul className="list-disc space-y-3 pl-5 text-muted-foreground">
+            {text.tips.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
         </section>
       </main>
 
