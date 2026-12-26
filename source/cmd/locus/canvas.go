@@ -12,8 +12,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/ui"
-	"github.com/oneo-me/locus/internal/canvas"
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/canvas"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 // canvasAccess restricts a canvas WebView to its own custom-scheme origin,

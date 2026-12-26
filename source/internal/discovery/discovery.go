@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 type Article struct {

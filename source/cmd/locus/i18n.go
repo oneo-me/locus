@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/oneo-me/locus/cmd/locus/locales"
+	"github.com/oneo-dev/locus/cmd/locus/locales"
 )
 
 // languageOptions are the values Settings stores. Language names are endonyms

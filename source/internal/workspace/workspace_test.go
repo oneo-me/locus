@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 func fixture(t *testing.T, body string) string {

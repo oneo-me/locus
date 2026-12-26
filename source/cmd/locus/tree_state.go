@@ -3,7 +3,7 @@ package main
 import (
 	"slices"
 
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 func (a *application) isExpanded(p string) bool {

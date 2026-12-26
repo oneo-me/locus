@@ -18,13 +18,13 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/ui"
-	locusagent "github.com/oneo-me/locus/internal/agent"
-	"github.com/oneo-me/locus/internal/canvas"
-	"github.com/oneo-me/locus/internal/discovery"
-	"github.com/oneo-me/locus/internal/library"
-	"github.com/oneo-me/locus/internal/preferences"
-	locusui "github.com/oneo-me/locus/internal/ui"
-	"github.com/oneo-me/locus/internal/workspace"
+	locusagent "github.com/oneo-dev/locus/internal/agent"
+	"github.com/oneo-dev/locus/internal/canvas"
+	"github.com/oneo-dev/locus/internal/discovery"
+	"github.com/oneo-dev/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/preferences"
+	locusui "github.com/oneo-dev/locus/internal/ui"
+	"github.com/oneo-dev/locus/internal/workspace"
 )
 
 type application struct {

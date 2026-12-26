@@ -2,7 +2,7 @@ package main
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/oneo-me/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/library"
 )
 
 func (a *application) uploadIcon(note string) {

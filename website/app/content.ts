@@ -1,4 +1,4 @@
-export const repositoryUrl = "https://github.com/oneo-me/locus";
+export const repositoryUrl = "https://github.com/oneo-dev/locus";
 // GitHub redirects to the newest published release, or to the release list when none exists.
 export const downloadUrl = `${repositoryUrl}/releases/latest`;
 export const releasesUrl = `${repositoryUrl}/releases`;

@@ -20,7 +20,7 @@ const (
 	updateFirstDelay = 10 * time.Second
 	// updateRetry is how often a running app asks whether a check is due.
 	updateRetry = time.Hour
-	releasesURL = "https://github.com/oneo-me/locus/releases"
+	releasesURL = "https://github.com/oneo-dev/locus/releases"
 )
 
 // updatePhase is where the update flow stands.

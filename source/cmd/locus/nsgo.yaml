@@ -7,7 +7,7 @@ icon:
   png: ../../assets/icon.png
 
 release:
-  github: oneo-me/locus
+  github: oneo-dev/locus
 
 updates:
   channel: direct

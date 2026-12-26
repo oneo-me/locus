@@ -1,4 +1,4 @@
-module github.com/oneo-me/locus
+module github.com/oneo-dev/locus
 
 go 1.27.5
 

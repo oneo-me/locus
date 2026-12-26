@@ -18,10 +18,10 @@ import (
 	"github.com/nsgo-dev/nsgo-agio/agent/builtin"
 	"github.com/nsgo-dev/nsgo-agio/host"
 	agiomcp "github.com/nsgo-dev/nsgo-agio/mcp"
-	"github.com/oneo-me/locus/internal/discovery"
-	"github.com/oneo-me/locus/internal/library"
-	"github.com/oneo-me/locus/internal/preferences"
-	"github.com/oneo-me/locus/resources"
+	"github.com/oneo-dev/locus/internal/discovery"
+	"github.com/oneo-dev/locus/internal/library"
+	"github.com/oneo-dev/locus/internal/preferences"
+	"github.com/oneo-dev/locus/resources"
 )
 
 // Options configure a Runtime bound to one open Locus library.
