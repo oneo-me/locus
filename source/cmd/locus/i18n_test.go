@@ -127,9 +127,16 @@ func TestLanguageCatalogs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var entries map[string]string
-		if err := yaml.Unmarshal(data, &entries); err != nil {
+		var file map[string]any
+		if err := yaml.Unmarshal(data, &file); err != nil {
 			t.Fatal(err)
+		}
+		// A mapping supplies a package of NSGo's own words, not Locus's.
+		entries := map[string]string{}
+		for id, value := range file {
+			if message, ok := value.(string); ok {
+				entries[id] = message
+			}
 		}
 		catalogs[code] = entries
 	}

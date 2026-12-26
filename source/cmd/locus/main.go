@@ -346,7 +346,7 @@ func main() {
 			})
 		}
 		a.start(cx, rootDir)
-		a.startUpdates()
+		a.adoptUpdateChoices()
 		return a.root(cx)
 	},
 		nsgo.WindowSize(980, 820),
@@ -502,7 +502,6 @@ func (a *application) changed() {
 func (a *application) openLibrary(root string) {
 	a.agentOpen = false
 	a.closeAgent()
-	a.stopUpdates()
 	a.rememberTreeExpansion()
 	a.restore = false
 	a.history = nil
@@ -581,7 +580,6 @@ func (a *application) stop() {
 		return
 	}
 	a.closing = true
-	a.stopUpdates()
 	a.closeAgent()
 	if a.watchCancel != nil {
 		a.watchCancel()

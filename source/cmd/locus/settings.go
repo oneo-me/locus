@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/nsgo-dev/nsgo/updater"
 	"github.com/oneo-dev/locus/internal/preferences"
 )
 
@@ -89,16 +90,17 @@ func (a *application) settingsDialog(cx *core.Scope) core.Node {
 
 func (a *application) settings(cx *core.Scope, narrow func() bool) core.Node {
 	a.ensureSettingsSignals(cx)
+	cx.Effect(a.loadUpdateNotes)
 	key := core.NewMemo(cx, func() string {
 		a.track()
 		m := a.msg()
-		var ver, notes string
-		if a.updates.found != nil {
-			ver, notes = a.updates.found.Version, a.updates.found.Notes
+		var status updater.State
+		if a.updatesEnabled() {
+			status = updater.Status(a.cx)
 		}
-		return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%d",
-			m.Settings(), a.cfg.Language, a.model.Root,
-			a.updates.phase, a.updates.err, ver, notes, a.state.UpdateChecked.UnixNano())
+		return fmt.Sprintf("%s\x00%s\x00%s\x00%+v\x00%d\x00%s\x00%s\x00%d",
+			m.Settings(), a.cfg.Language, a.model.Root, a.updates, status.Phase,
+			status.Available.Version, status.Available.Notes.Markdown, status.LastCheck.Unix())
 	})
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		key.Get()
