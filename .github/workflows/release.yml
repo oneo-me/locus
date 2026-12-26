@@ -7,95 +7,85 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+
 jobs:
-  draft-release:
-    runs-on: ubuntu-latest
+  release:
+    # One Mac builds every target: disk images and the app icon need Xcode 26,
+    # and the Windows and Linux packages cross-compile.
+    runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
       - name: Check the tag and changelog
         run: |
-          version="$(jq -r .version source/mygo.json)"
+          version="$(sed -nE 's/^version: *"?([0-9A-Za-z.+-]+)"? *$/\1/p' source/cmd/locus/nsgo.yaml)"
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match source/mygo.json version v$version"
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in source/cmd/locus/nsgo.yaml"
             exit 1
           fi
-          awk -v version="$version" '
-            /^## / {
-              if (found) { done = 1; next }
-              line = $0
-              sub(/^## /, "", line)
-              split(line, fields, " ")
-              token = fields[1]
-              gsub(/^\[/, "", token)
-              sub(/\].*/, "", token)
-              sub(/^v/, "", token)
-              if (token == version) found = 1
-              next
-            }
-            found && !done { notes = notes $0 ORS }
-            END {
-              if (!found || notes !~ /[^[:space:]]/) exit 1
-              printf "%s", notes
-            }
-          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md" || {
-            echo "CHANGELOG.md needs a non-empty ## [$version] section before this tag"
+          left="$(find changelog.d -type f -name '*.md' ! -name README.md | tr '\n' ' ')"
+          if [ -n "$left" ]; then
+            echo "::error::Move these fragments into CHANGELOG.md before this tag: $left"
             exit 1
-          }
+          fi
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md needs a non-empty ## [$version] section before this tag"
+            exit 1
+          fi
 
       - name: Require the update signing key
         env:
-          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          HAS_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY != '' }}
         run: |
-          if [ -z "$MYGO_UPDATER_PRIVATE_KEY" ]; then
-            echo "Set the MYGO_UPDATER_PRIVATE_KEY repository secret to the contents of mygo-update.key"
+          if [ "$HAS_UPDATES_KEY" != true ]; then
+            echo "::error::Set the NSGO_UPDATES_KEY repository secret, as docs/build.md describes"
             exit 1
           fi
-
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
-          fi
-
-  build:
-    needs: draft-release
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: macOS, os: macos-latest, platform: "darwin/arm64,darwin/amd64" }
-          - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
-          - { name: Linux, os: ubuntu-latest, platform: "linux/amd64,linux/arm64" }
-    steps:
-      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: source/go.mod
           cache-dependency-path: source/go.sum
 
-      - name: Install NSIS, for the Windows installer
-        if: matrix.name == 'Windows'
-        run: sudo apt-get update && sudo apt-get install -y nsis
-
-      - name: Build and upload
+      - name: Build
         working-directory: source
         env:
-          GH_TOKEN: ${{ github.token }}
           GOWORK: "off"
-          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -upload
+          NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
+        run: |
+          go tool nsgo build -open=false -output "$RUNNER_TEMP/dist" -release-notes "$RUNNER_TEMP/notes.md" ./cmd/locus
+          go run ./cmd/legacy-update -packages "$RUNNER_TEMP/dist" -notes "$RUNNER_TEMP/notes.md" cmd/locus/nsgo.yaml
 
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
+      - name: Check the packages
+        working-directory: source
+        env:
+          GOWORK: "off"
+        run: |
+          go tool nsgo publish preflight updates -output "$RUNNER_TEMP/dist" ./cmd/locus
+          cd "$RUNNER_TEMP/dist/releases"
+          for sum in *.sha256; do
+            echo "$(cut -d' ' -f1 "$sum")  ${sum%.sha256}" | shasum -a 256 -c -
+          done
+
+      - name: Create the draft release and upload the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          find "$RUNNER_TEMP/dist/releases" -maxdepth 1 -type f ! -name '.*' -print0 |
+            xargs -0 gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
