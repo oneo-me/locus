@@ -3,7 +3,7 @@
 Reference: eabab1e, note_atmosphere.rs. Tables are read verbatim from Git;
 formulas below are an independent Python evaluation of that source, not calls
 into the Go implementation. Run from the repository root with Python 3.
-These fixtures establish numeric parity, not GPUI/MyGo pixel equivalence.
+These fixtures establish numeric parity, not pixel equivalence between GPUI and NSGo.
 """
 import json
 import math

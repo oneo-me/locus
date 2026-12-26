@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -46,10 +45,10 @@ type Config struct {
 	Export   string      `yaml:"export_directory,omitempty"`
 	MCP      bool        `yaml:"mcp_enabled"`
 	Port     int         `yaml:"mcp_port"`
-	// UpdateChecks checks for a newer release in the background;
-	// UpdateDownloads also installs it without asking.
-	UpdateChecks    bool `yaml:"update_checks"`
-	UpdateDownloads bool `yaml:"update_downloads"`
+	// UpdateChecks and UpdateDownloads are the automatic update choices
+	// v0.2026.1 kept here, nil once NSGo's updater has taken them over.
+	UpdateChecks    *bool `yaml:"update_checks,omitempty"`
+	UpdateDownloads *bool `yaml:"update_downloads,omitempty"`
 }
 
 // decodeDocument rejects extra documents instead of silently discarding them on save.
@@ -72,7 +71,7 @@ func decodeDocument(b []byte, value any) error {
 }
 
 func Default() Config {
-	return Config{Theme: "system", Language: "system", Editor: "system", Port: 2301, UpdateChecks: true}
+	return Config{Theme: "system", Language: "system", Editor: "system", Port: 2301}
 }
 
 type Store struct {
@@ -131,7 +130,7 @@ func (s *Store) Save(cfg Config) error {
 		fields[k] = v
 	}
 	// Empty optional values and removed legacy keys delete their fields, not unrelated ones.
-	for _, key := range []string{"library_path", "export_directory", "agent_base_url", "agent_api_key", "agent_model", "mcp_local_network"} {
+	for _, key := range []string{"library_path", "export_directory", "agent_base_url", "agent_api_key", "agent_model", "mcp_local_network", "update_checks", "update_downloads"} {
 		delete(fields, key)
 	}
 	for key, value := range updated {
@@ -183,7 +182,6 @@ type State struct {
 	SidebarWidth     float32             `yaml:"sidebar_width"`
 	Collapsed        bool                `yaml:"sidebar_collapsed"`
 	GraphAttachments bool                `yaml:"graph_attachments,omitempty"`
-	UpdateChecked    time.Time           `yaml:"update_checked,omitempty"`
 }
 
 func LoadState(path string) (State, error) {

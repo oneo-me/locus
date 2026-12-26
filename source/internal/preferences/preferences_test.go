@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestPreserveAndConflict(t *testing.T) {
@@ -141,7 +140,7 @@ func TestStateYAML(t *testing.T) {
 	if got, err := LoadState(p); err != nil || !reflect.DeepEqual(got, State{}) {
 		t.Fatalf("missing state: %+v %v", got, err)
 	}
-	want := State{Library: "/tmp/中文", Selected: "note", SidebarWidth: 234.5, Collapsed: true, UpdateChecked: time.Date(2026, 10, 17, 9, 30, 0, 0, time.UTC), ExpandedNodes: map[string][]string{"/tmp/中文": {"parent", "parent/child"}, "/tmp/empty": {}}}
+	want := State{Library: "/tmp/中文", Selected: "note", SidebarWidth: 234.5, Collapsed: true, ExpandedNodes: map[string][]string{"/tmp/中文": {"parent", "parent/child"}, "/tmp/empty": {}}}
 	if err := SaveState(p, want); err != nil {
 		t.Fatal(err)
 	}
@@ -185,21 +184,29 @@ func TestWriterFlush(t *testing.T) {
 	}
 }
 
-func TestUpdatePreferences(t *testing.T) {
+func TestLegacyUpdateChoicesLeaveOnceAdopted(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "settings.yaml")
-	if err := os.WriteFile(p, []byte("theme: dark\n"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("theme: dark\nupdate_checks: false\nupdate_downloads: true\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, store, err := Load(p)
-	if err != nil || !cfg.UpdateChecks || cfg.UpdateDownloads {
-		t.Fatalf("older files should check without downloading: %+v %v", cfg, err)
+	if err != nil || cfg.UpdateChecks == nil || *cfg.UpdateChecks || cfg.UpdateDownloads == nil || !*cfg.UpdateDownloads {
+		t.Fatalf("legacy choices: %+v %v", cfg, err)
 	}
-	cfg.UpdateChecks, cfg.UpdateDownloads = false, true
+	// Saving another preference first keeps what is not adopted yet.
 	if err = store.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, _, err = Load(p); err != nil || cfg.UpdateChecks || !cfg.UpdateDownloads {
-		t.Fatalf("round trip: %+v %v", cfg, err)
+	if cfg, store, err = Load(p); err != nil || cfg.UpdateChecks == nil || cfg.UpdateDownloads == nil {
+		t.Fatalf("unadopted choices: %+v %v", cfg, err)
+	}
+	cfg.UpdateChecks, cfg.UpdateDownloads = nil, nil
+	if err = store.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || strings.Contains(string(b), "update_") {
+		t.Fatalf("adopted choices stayed: %s %v", b, err)
 	}
 }
 
